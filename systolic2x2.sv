@@ -1,8 +1,8 @@
-module SystolicArray2x2 #(
-    parameter DATA_WIDTH = 4,
-    parameter ACC_WIDTH  = 9,
-    parameter LSIZE      = 2,
-    parameter RSIZE      = 2
+module systolic2x2 #(
+    parameter constant DATA_WIDTH = 4,
+    parameter constant ACC_WIDTH  = 9,
+    parameter constant LSIZE      = 2,
+    parameter constant RSIZE      = 2
 )(
     input clk,
     input rstn,
@@ -32,7 +32,11 @@ module SystolicArray2x2 #(
 
     // Instantiate 4 PEs
     // Check process_element.sv for module details
-    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe00(
+    process_element #(
+        .DATA_WIDTH(DATA_WIDTH),
+        .ACC_WIDTH(ACC_WIDTH),
+        .SIZE(LSIZE)
+        ) u_pe00(
         .clk(clk),
         .rstn(rstn),
         .in_valid(in_valid),
@@ -45,7 +49,11 @@ module SystolicArray2x2 #(
         .part_sum_out(part_sum00)
     );
 
-    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe01(
+    process_element #(
+        .DATA_WIDTH(DATA_WIDTH),
+        .ACC_WIDTH(ACC_WIDTH),
+        .SIZE(LSIZE)
+        ) u_pe01(
         .clk(clk),
         .rstn(rstn),
         .in_valid(valid_pe00),
@@ -58,7 +66,11 @@ module SystolicArray2x2 #(
         .part_sum_out(part_sum01)
     );
 
-    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe10(
+    process_element #(
+        .DATA_WIDTH(DATA_WIDTH),
+        .ACC_WIDTH(ACC_WIDTH),
+        .SIZE(LSIZE)
+        ) u_pe10(
         .clk(clk),
         .rstn(rstn),
         .in_valid(valid_pe00),
@@ -70,7 +82,11 @@ module SystolicArray2x2 #(
         .part_sum_out(part_sum10)
     );
 
-    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe11(
+    process_element #(
+        .DATA_WIDTH(DATA_WIDTH),
+        .ACC_WIDTH(ACC_WIDTH),
+        .SIZE(LSIZE)
+        ) u_pe11(
         .clk(clk),
         .rstn(rstn),
         .in_valid(valid_pe01),
@@ -147,7 +163,7 @@ module SystolicArray2x2 #(
     end
 
     // temp_c1* will always take part_sum1* values (Blocking assignment)
-    always @* begin
+    always_comb begin
         assign temp_c10 = part_sum10;
         assign temp_c11 = part_sum11;
     end
@@ -177,7 +193,7 @@ module SystolicArray2x2 #(
                 if (temp_c00_2) begin
                     c00 <= temp_c00_2;
                 end
-                
+
                 c10        <= temp_c10;
                 c01        <= temp_c11;
                 cout_count <= cout_count + 'b1;

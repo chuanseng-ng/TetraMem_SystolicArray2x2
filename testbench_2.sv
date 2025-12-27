@@ -2,12 +2,12 @@
 // or browse Examples
 `timescale 1ns/1ns
 
-module SystolicArray2x2_tb();
+module systolic2x2_tb();
 
-    parameter DATA_WIDTH = 4;
-    parameter ACC_WIDTH  = 9;
-    parameter LSIZE      = 2;
-    parameter RSIZE      = 2;
+    parameter constant DATA_WIDTH = 4;
+    parameter constant ACC_WIDTH  = 9;
+    parameter constant LSIZE      = 2;
+    parameter constant RSIZE      = 2;
 
     // Inputs 
     reg clk;
@@ -23,7 +23,7 @@ module SystolicArray2x2_tb();
     initial begin
         $display("Systolic Array 2x2 TB");
 
-      	$dumpfile("SystolicArray2x2.vcd");
+        $dumpfile("SystolicArray2x2.vcd");
         $dumpvars();
 
         // Initialize inputs
@@ -64,7 +64,7 @@ module SystolicArray2x2_tb();
         #10;
         a00 = 4'b0000; a01 = 4'b0001; a10 = 4'b1101; a11 = 4'b0000;
         b00 = 4'b1111; b01 = 4'b0000; b10 = 4'b1010; b11 = 4'b0000;
-        $display("c00: %d, c01: %d, c10: %d, c11: %d, clock cycle 3", c00, c01, c10, c11);  
+        $display("c00: %d, c01: %d, c10: %d, c11: %d, clock cycle 3", c00, c01, c10, c11);
 
         // 4th clock cycle
         // Shift last data in     - 1st set
@@ -118,7 +118,7 @@ module SystolicArray2x2_tb();
         in_valid = 0;
         a00 = 4'b0000; a01 = 4'b0000; a10 = 4'b0000; a11 = 4'b0000;
         b00 = 4'b0000; b01 = 4'b0000; b10 = 4'b0000; b11 = 4'b0000;
-        $display("c00: %d, c01: %d, c10: %d, c11: %d, clock cycle 10", c00, c01, c10, c11);   
+        $display("c00: %d, c01: %d, c10: %d, c11: %d, clock cycle 10", c00, c01, c10, c11);
 
         // 11th clock cycle
         #10;
@@ -137,7 +137,12 @@ module SystolicArray2x2_tb();
     end
 
     // Instantiate DUT
-    SystolicArray2x2 #(DATA_WIDTH, ACC_WIDTH, LSIZE, RSIZE) u_2x2dut(
+    SystolicArray2x2 #(
+        .DATA_WIDTH(DATA_WIDTH),
+        .ACC_WIDTH(ACC_WIDTH),
+        .LSIZE(LSIZE),
+        .RSIZE(RSIZE)
+        ) u_2x2dut(
         .clk(clk),
         .rstn(rstn),
         .in_valid(in_valid),

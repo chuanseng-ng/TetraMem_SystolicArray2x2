@@ -1,7 +1,7 @@
-module ProcessingElement #(
-    parameter DATA_WIDTH = 4,
-    parameter ACC_WIDTH  = 9,
-    parameter SIZE       = 2
+module process_element #(
+    parameter constant DATA_WIDTH = 4,
+    parameter constant ACC_WIDTH  = 9,
+    parameter constant SIZE       = 2
 )(
     input clk,
     input rstn,
@@ -93,7 +93,7 @@ module ProcessingElement #(
                     data_count <= data_count + 'b1;
                 end
             end
-            
+
             if (data_count == SIZE+1 && shift_en) begin
                 buff_weight_in <= temp_buff_weight_in;
             end
@@ -105,7 +105,7 @@ module ProcessingElement #(
     end
 
     // out_valid will always take valid_product value (Blocking assignment)
-    always @* begin
+    always_comb begin
         if (~rstn) begin
             assign out_valid = 'b0;
         end else begin

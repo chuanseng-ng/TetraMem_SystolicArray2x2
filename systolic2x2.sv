@@ -132,31 +132,13 @@ module systolic2x2 #(
         end
     end
 
-    // Increment counter if a00 data == 'd0 to check if data stream is going to end
-    always @(posedge clk or negedge rstn) begin
-        if (~rstn) begin
-            a_data_invalid     <= 'd0;
-            a_data_empty_count <= 'd0;
-        end else if (delayed_in_valid) begin
-            if (a_data_empty_count == 'd2) begin
-                a_data_invalid <= 'b1;
-            end else if (a00 == 'd0) begin
-                a_data_empty_count <= a_data_empty_count + 'b1;
-            end else begin
-                a_data_empty_count <= 'd0;
-            end
-        end else begin
-            a_data_invalid     <= 'd0;
-            a_data_empty_count <= 'd0;
-        end
-    end
-
+    // 20240221 -- Modify to deassert delayed_in_valid after in_valid deassert
     // Create a 1-cycle delayed in_valid signal for output shifting use
     always @(posedge clk or negedge rstn) begin
         if (~rstn) begin
             delayed_in_valid <= 'd0;
-        end else if (in_valid) begin
-            delayed_in_valid <= 'd1;
+        end else if (!in_valid) begin
+            delayed_in_valid <= 'd0;
         end else begin
             delayed_in_valid <= 'd0;
         end

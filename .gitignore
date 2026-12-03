@@ -1,0 +1,46 @@
+# --- simulator and tool output ---
+sim/work/
+csrc/
+simv*
+*.daidir/
+xcelium.d/
+xrun.history
+xrun.log
+*.vcd
+*.fsdb
+*.vpd
+*.shm/
+ucli.key
+vcs.log
+novas*
+*.swp
+
+# --- ADI-internal / employer-specific (do not publish) ---
+# SpyGlass setup: hard-coded /cad/adi and /proj paths, ADI adivcg flow, ADI-owned waivers/constraints.
+# Keep locally; document the flow in doc/ instead (without internal paths).
+static/
+*.awl
+*.sgdc
+*.awl.*
+*.sgdc.*
+adivcg*
+cad.paths
+.chipagents/
+.adice*
+*.use
+*.ckt
+
+# --- third-party confidential material ---
+# NOTE: this file is ALREADY tracked and in git history. This rule does not untrack it.
+# Untracking is the owner's decision (git rm --cached) and does not remove it from history.
+doc/ref/tetramem_systolic_array_assignment.pdf
+
+# --- local agent / editor state and secrets ---
+.claude/
+.env
+.env.*
+*.pem
+*.key
+credentials*
+secrets*
+CLAUDE.md

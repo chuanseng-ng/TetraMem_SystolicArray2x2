@@ -1,0 +1,148 @@
+# Product Requirements Document (PRD)
+
+Project: weight-stationary systolic sub-system (`sub_sys`)
+Status: v1.0, 2026-12-03 (milestone M0 done). Input: `MRD.md`. Requirement text: `spec/`.
+
+This file is the entry point for a new session. Read it first, then `../AGENTS.md`.
+It does not copy the requirements. It points to the IDs in `spec/` and records what is decided,
+what is open, and what to build next.
+
+## 1. Product definition
+
+`sub_sys` multiplies matrices from a stream. A is N x M and B is M x N. C = A x B is N x N.
+Default N = 4, DIN_WIDTH = 8 (signed), 16-bit signed result per element, saturated.
+
+```
+ sys_clk                       sr_clk                               sys_clk
+ din,wr_fifo --> IN FIFO --> controller --> data_align --> N x N WS array --> de-skew
+                                                   (c_din mux: 0 | loop-back)     |
+                                                                            out_acc (LOOPBACK_EN=0 only)
+                                                                                  |
+ dout,rd_fifo <-- OUT FIFO <------------------------------------------------------+
+```
+
+- Array PE: signed multiply-accumulate with a **double-buffered B** element. One buffer is used for
+  compute while the other receives the next B tile (RA-PE-*).
+- A flows left to right. B tiles are preloaded top to bottom. Partial sums flow top to bottom.
+- M > N: B is split into ceil(M/N) tiles of N x N (K tiling). The last tile is zero-padded.
+- Tile sums are added either by a loop-back through `c_din` (`LOOPBACK_EN=1`) or by `out_acc` after de-skew (`LOOPBACK_EN=0`).
+  Either way the final output is N x N.
+
+## 2. Source documents
+
+| Order of authority | File |
+|---|---|
+| 1 | This file, section 4 (decision log) |
+| 2 | `spec/systolic_array_rtl_and_verification_requirement.md` (array, `RA-*`, `VA-*`) |
+| 3 | `spec/sub_sys_rtl_design_requirements.md` (sub-system RTL, `RD-*`) |
+| 4 | `spec/sub_sys_spec_requirements.md` (sub-system spec + verification, `REQ-*`, `VR-*`) |
+| 5 | `../legacy/systolic2x2/` (original design, reference only) |
+| 6 | `ref/` (assignment PDF, Berkeley lab PDF, legacy design report) |
+
+If two sources disagree, the lower number wins. Then fix the lower document and list it in section 5.
+
+## 3. Requirement map
+
+| Area | IDs | Notes |
+|---|---|---|
+| Ports, parameters | REQ-PAR, RD-IF, RA-IF | `BUS_WIDTH` = 2 x DIN_WIDTH x N. New parameter `LOOPBACK_EN` |
+| Data format | REQ-DAT, RD-DAT | din: B upper half, A lower half. dout: one row of C |
+| Arithmetic | REQ-ARITH, RD-PE-03, RA-FN-04, RA-PE-02 | Guard bits inside, saturate at the output |
+| M handling | REQ-M, RD-M, RA-FN-13/14 | M = `M_minus_one`+1. Range: see O2 |
+| Throughput | REQ-THR, RD-THR-01 | D2: one pair per ceil(M/N)*N cycles |
+| FIFOs, CDC, reset | REQ-FIFO, RD-FIFO, RD-CLK, RD-RST | Gray pointers, 2-flop sync, async assert / sync release |
+| Controller, flow control | RD-CTL, RD-LAT, RD-OUT | Credit rule, MAX_INFLIGHT |
+| Array, PE, timing | RA-FN, RA-PE, RA-CT, RA-TM | Figure 6 data point: N=2, M=2, first `out_valid` cycle 6, second cycle 8 |
+| Verification | VR-01..21, VA-* | Self-checking, coverage tables in the spec docs |
+| Quality | RD-QA, RA-QA | SpyGlass lint and CDC |
+
+## 4. Decision log
+
+| # | Date | Decision |
+|---|---|---|
+| D1 | 2026-12-03 | Dataflow is **weight-stationary**. The final PE keeps a **double-buffered B storage element** |
+| D2 | 2026-12-03 | M > N by **K tiling**: ceil(M/N) tiles of N x N B. Last tile **zero-padded**. Any M from N to M_MAX. Throughput = one pair per ceil(M/N)*N `sr_clk` cycles |
+| D3 | 2026-12-03 | `din` format unchanged (word k = A column k + B row k). The data alignment unit buffers and transposes inside |
+| D4 | 2026-12-03 | B-buffer swap is **internal**, from a tile-boundary flag that travels with the data. No `propagate` port. No weight reuse across pairs |
+| D5 | 2026-12-03 | A mux on `c_din` at `sub_sys` level, selected by **parameter `LOOPBACK_EN`**. 1: partial sums loop back through `c_din`. 0: `c_din` = 0 and `out_acc` sums the tiles. Final output is N x N in both modes. Inputs may be N x M and M x N |
+| D6 | 2026-12-03 | Signed data. DIN_WIDTH 8, N 4 defaults. Guard bits inside, saturation at the output (unchanged) |
+| D7 | 2026-12-03 | Legacy design = commit `9623df1`. The lint commits `5d3230d`/`c024b91` are history only |
+| D8 | 2026-12-03 | Simulators: VCS and xrun, **no default** (`SIM=` is required). `slang` for quick lint. SpyGlass for sign-off |
+| D9 | 2026-12-03 | `sub_sys` is a self-defined extension. No external source document. The md specs are the source of truth |
+| D10 | 2026-12-03 | MRD audience: portfolio / learning project |
+| D11 | 2026-12-03 | Restructure done on branch `restructure/layout` with `git mv`. Not committed. Owner commits |
+| D12 | 2026-12-03 | **N** = number of PE rows and PE columns (an N x N mesh, N^2 PEs). A 2x2 array has N = 2 |
+| D13 | 2026-12-03 | **M** = number of words (A columns / B rows) of one pair = number of compute cycles that carry useful data. M has **no required relationship** to N (no multiple-of-N rule). D2 stays: zero-pad fills the last tile. The array needs ceil(M/N) x N cycles per pair. This equals M only when M is a multiple of N. The extra cycles are zero-pad cycles. The literal "one pair every M cycles" holds only for multiples of N |
+| D14 | 2026-12-03 | **M >= 1** is supported (closes O2). The limit M >= N is removed. Zero-pad fills the tile. Tests must cover M < N, M = 1, M = N, M not a multiple of N, M = M_MAX |
+| D15 | 2026-12-03 | Loop-back path and `c_din` are **ACC_WIDTH** wide (ACC_WIDTH = 2 x DIN_WIDTH + clog2(M_MAX) + 1). Only the final tile saturates to 2 x DIN_WIDTH (closes the width part of O3). The array ports `c_din` and the loop-back output are ACC_WIDTH. The `out_acc` width is also ACC_WIDTH |
+| D16 | 2026-12-03 | Default `LOOPBACK_EN` = 1 |
+| D17 | 2026-12-03 | The N output words of one pair are in **row 0 first** order (closes O5) |
+| D19 | 2026-12-03 | O1 closed, **option 2**: `in_valid` stays a level (assignment meaning). The array counts the cycles of `in_valid` modulo N to make the tile boundary and the swap flag. No tile-flag port. `in_valid` must not go low inside a pair. `out_valid` marks the end of each tile pass. Cost accepted: tile length is tied to N (Phase 2 ROWS x COLS needs a parameter), and `sub_sys` needs the tile phase too (O8) |
+| D20 | 2026-12-03 | O8 closed: the array has **no `tile_done` output**. `sub_sys` finds the final tile of a pair by counting the `out_valid` pulses (one for each tile pass). `out_valid` latency must be fixed and is measured (LAT) |
+| D21 | 2026-12-03 | First `in_valid` cycle (RA-FN-12), from the legacy RTL and testbenches: `in_valid` rises with the first A row of the first tile (counter 0, first swap). The B preload for that tile runs in the N cycles before, with `in_valid` low. The preload is not gated by `in_valid` (rows shift every cycle). Exact swap cycle is confirmed in M2 |
+| D18 | 2026-12-03 | `systolic_array` has its **own verification suite**: Part B (VA-*) of its spec, testbenches in `tb/systolic_array/`. It drives and checks the array ports directly (including the tile flag, `in_valid`, `out_valid`, `c_din`) and does not depend on `sub_sys` or the VR-* suite. The PE has its own unit tests (VA-PE-*) in `tb/pe/` |
+| (carried) | earlier | Spec decisions marked `[DECIDED]` in `spec/` (packing, `dout` timing, reset style, FIFO depth 128, Rule A for `M_minus_one`, MAX_INFLIGHT, SpyGlass) stay valid unless a `[REVISED]` tag says otherwise |
+
+## 5. Spec delta table (D1-D5 vs the md specs, all tagged `[REVISED 2026-12-03]` in the files)
+
+| Document | IDs revised | Reason |
+|---|---|---|
+| `spec/systolic_array_rtl_and_verification_requirement.md` | Sec 1 table, 3.1, 3.3, 4.2 (`b_din`, `in_valid`), RA-IF-01, RA-FN-02, RA-FN-12..14, RA-FN-31/33, RA-PE-01..07, RA-CT-01, RA-TM-02/05, VA-PE-02, VA-TM-02, 11.1 plan, 18 | Accumulating PE replaced by WS PE with double-buffered B, tile flag, K tiling, loop-back. Part B (VA-*) otherwise not rewritten yet (see its change log) |
+| `spec/sub_sys_rtl_design_requirements.md` | 3.1, 3.2, RD-IF-02, RD-DAT-04 (new), RD-SA-04/06, RD-PE-01..05, RD-CTL-04/05/08, RD-THR-01, RD-ALN-01, RD-OUT-03, RD-LAT-04, 14 | Hierarchy gains `out_acc` + `c_din` mux, `LOOPBACK_EN`, tiling, new throughput formula. RD-M-01/04 wait for O2 |
+| `spec/sub_sys_spec_requirements.md` | REQ-THR-01/02, REQ-M-04, 10.1, VR-21, 12 | Throughput formula, WS background, M range open item |
+
+Exact wording: search for `REVISED 2026-12-03` in each file. Each file also has a "Change log" section.
+
+## 6. Roadmap
+
+| M | Deliverable | Entry | Exit (all must be true) | Main IDs |
+|---|---|---|---|---|
+| M0 | Restructure, MRD, PRD, AGENTS.md, spec revision, sim/static flows | - | Done 2026-12-03 (uncommitted on `restructure/layout`) | - |
+| M1 | `pe` with double-buffered B, unit TB | PE swap flag defined (D19) | VA-PE-01..04 pass on VCS and xrun. slang clean | RA-PE-*, VA-PE-* |
+| M2 | N x N WS `systolic_array`, single tile (M = N) | M1 | VA-FN-01..04, VA-TM-01 (Figure 6, cycles 6 and 8), VA-DT-*, VA-RS-* pass. N = 2, 3, 4, 8 | RA-FN, RA-CT, RA-TM |
+| M3 | K tiling, zero-pad, `c_din` loop-back mux, `out_acc` | M2 | M up to M_MAX correct in both `LOOPBACK_EN` modes. Saturation tests pass (VA-DT-05) | D2, D4, D5 |
+| M4 | `async_fifo`, `rst_sync` | - (parallel to M1-M3) | FIFO unit tests, clock-ratio sweep, SpyGlass CDC clean on the FIFOs | RD-FIFO, RD-CLK, RD-RST |
+| M5 | `sa_controller`, `data_align`, `out_deskew`, `sub_sys` | M3, M4 | End-to-end pair correct. LAT measured and recorded (RD-LAT-01..03) | RD-CTL, RD-ALN, RD-OUT |
+| M6 | Verification closure | M5 | VR-01..21 pass. Coverage bins (spec 11.7, Part B 15) closed. Random regression >= 1000 pairs | VR-*, VA-* |
+| M7 | Static sign-off | M5 | SpyGlass lint no error. CDC/RDC no unresolved path. Waivers listed with reasons | RD-QA-07 |
+| P2 | ROWS x COLS mesh | M6, M7 | Rectangular tests pass | RA-PL-* |
+
+Start of M1 checklist: pick the PE port list (swap flag from the array counter, D19), write the unit TB first.
+
+## 7. Open items (do not resolve silently. Ask the owner)
+
+| # | Item | Affects |
+|---|---|---|
+| O1 | **Closed 2026-12-03 (D19):** option 2. `in_valid` stays a level. The array counts N valid cycles for the tile boundary | - |
+| O8 | **Closed 2026-12-03 (D20):** `sub_sys` counts `out_valid` pulses. No `tile_done` | - |
+| O2 | **Closed 2026-12-03 (D14):** M >= 1 is supported | - |
+| O3 | **Closed 2026-12-03.** Loop-back timing: no delay buffer (Section 8). Width: ACC_WIDTH (D15). `LOOPBACK_EN` default 1 (D16). Remaining detail for M3: confirm the loop-back timing in simulation when a pair is stalled mid-way | M3 |
+| O4 | **Closed 2026-12-03:** left unchecked on purpose. Legacy is reference only. No hang was seen in VCS and xrun | - |
+| O5 | **Closed 2026-12-03 (D17):** row 0 first | - |
+| O6 | `doc/ref/tetramem_systolic_array_assignment.pdf` is marked "TetraMem Confidential" and is already tracked in git history. Untrack it, remove it from history, or keep it? | publishing |
+| O7 | Remaining `[DEFERRED]` spec items (skew rule, `in_valid` cycle, column order, result window, LAT): legacy RTL cannot answer them. Measure on the new array in M2. First `in_valid` cycle is decided (D21). T0 now has a derived value (T0 = N, Section 8), hand-checked for N = 2 only | M2, M5 |
+
+## 8. Analysis of the assignment design (2026-12-03)
+
+Source: `ref/tetramem_systolic_array_assignment.pdf`, pages 3 to 11 (PE, 2x2 cycle diagrams, preload, Figure 6). Indices below are 0-based.
+
+| Topic | Finding |
+|---|---|
+| PE | Weight register in the PE. `a` goes right, B preload goes down, `cout = a*b + cin`. Extra control IOs are allowed. No `propagate` needed |
+| Mapping | PE(k,c) holds B[k][c]. Row k gets A[i][k], time = i. Row k is delayed by k cycles. Column c sees `a` c cycles later |
+| Result timing | A[i][k] is at PE(k,c) at cycle i + k + c. One output register per PE. C[i][c] leaves the bottom at cycle i + c + N (N = 2: C11 at 2, C21 and C12 at 3, C22 at 4) |
+| Preload | B enters the top, bottom row first, column c delayed by c cycles, and shifts down. Takes N cycles plus skew. In Figure 6 it overlaps the compute of the previous matrix (double buffer). Period = N for N = 2 |
+| Interface | 4-bit in, 9-bit out (4 + 4 + 1 guard bit). `out_valid` high only when all C values are valid. The controller does skew and de-skew |
+| Out of scope in the assignment | M > N, K tiling, FIFOs, clocks. These are the owner's extension (D2, D9) |
+| Loop-back timing | Tile pass p gives C[i][c] at p*N + i + c + N. Pass p + 1 needs `cin` at PE(0,c) at (p + 1)*N + i + c. Same cycle. So the loop-back is a direct wire from the bottom of column c to `c_din[c]`, no delay buffer, if the tiles of a pair are back-to-back. First tile of a pair sees zero |
+
+Consequences recorded in the specs: RA-FN-02 (preload order), RA-FN-33 (loop-back), RA-TM-03 (T0 = N), RD-ALN-01, RD-SA-06.
+Caveat: derived from the slides, hand-checked for N = 2. Verify for N = 3, 4, 8 in M2.
+
+## 9. Tooling summary
+
+| Task | Command (details in `../AGENTS.md`) |
+|---|---|
+| Simulate | `make -C sim SIM=vcs TB=1` or `SIM=xrun` |
+| Quick lint | `make -C sim lint TB=1` (slang) |
+| SpyGlass | `make -C static lint` (local only, `static/` is git-ignored) |

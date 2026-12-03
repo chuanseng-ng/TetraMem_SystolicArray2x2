@@ -1,8 +1,8 @@
-module systolic2x2 #(
-    parameter constant DATA_WIDTH = 4,
-    parameter constant ACC_WIDTH  = 9,
-    parameter constant LSIZE      = 2,
-    parameter constant RSIZE      = 2
+module SystolicArray2x2 #(
+    parameter DATA_WIDTH = 4,
+    parameter ACC_WIDTH  = 9,
+    parameter LSIZE      = 2,
+    parameter RSIZE      = 2
 )(
     input clk,
     input rstn,
@@ -32,11 +32,7 @@ module systolic2x2 #(
 
     // Instantiate 4 PEs
     // Check process_element.sv for module details
-    process_element #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .ACC_WIDTH(ACC_WIDTH),
-        .SIZE(LSIZE)
-        ) u_pe00(
+    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe00(
         .clk(clk),
         .rstn(rstn),
         .in_valid(in_valid),
@@ -49,11 +45,7 @@ module systolic2x2 #(
         .part_sum_out(part_sum00)
     );
 
-    process_element #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .ACC_WIDTH(ACC_WIDTH),
-        .SIZE(LSIZE)
-        ) u_pe01(
+    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe01(
         .clk(clk),
         .rstn(rstn),
         .in_valid(valid_pe00),
@@ -66,11 +58,7 @@ module systolic2x2 #(
         .part_sum_out(part_sum01)
     );
 
-    process_element #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .ACC_WIDTH(ACC_WIDTH),
-        .SIZE(LSIZE)
-        ) u_pe10(
+    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe10(
         .clk(clk),
         .rstn(rstn),
         .in_valid(valid_pe00),
@@ -82,11 +70,7 @@ module systolic2x2 #(
         .part_sum_out(part_sum10)
     );
 
-    process_element #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .ACC_WIDTH(ACC_WIDTH),
-        .SIZE(LSIZE)
-        ) u_pe11(
+    ProcessingElement #(DATA_WIDTH, ACC_WIDTH, LSIZE) u_pe11(
         .clk(clk),
         .rstn(rstn),
         .in_valid(valid_pe01),
@@ -132,20 +116,38 @@ module systolic2x2 #(
         end
     end
 
-    // 20240221 -- Modify to deassert delayed_in_valid after in_valid deassert
+    // Increment counter if a00 data == 'd0 to check if data stream is going to end
+    always @(posedge clk or negedge rstn) begin
+        if (~rstn) begin
+            a_data_invalid     <= 'd0;
+            a_data_empty_count <= 'd0;
+        end else if (delayed_in_valid) begin
+            if (a_data_empty_count == 'd2) begin
+                a_data_invalid <= 'b1;
+            end else if (a00 == 'd0) begin
+                a_data_empty_count <= a_data_empty_count + 'b1;
+            end else begin
+                a_data_empty_count <= 'd0;
+            end
+        end else begin
+            a_data_invalid     <= 'd0;
+            a_data_empty_count <= 'd0;
+        end
+    end
+
     // Create a 1-cycle delayed in_valid signal for output shifting use
     always @(posedge clk or negedge rstn) begin
         if (~rstn) begin
             delayed_in_valid <= 'd0;
-        end else if (!in_valid) begin
-            delayed_in_valid <= 'd0;
+        end else if (in_valid) begin
+            delayed_in_valid <= 'd1;
         end else begin
             delayed_in_valid <= 'd0;
         end
     end
 
     // temp_c1* will always take part_sum1* values (Blocking assignment)
-    always_comb begin
+    always @* begin
         assign temp_c10 = part_sum10;
         assign temp_c11 = part_sum11;
     end
@@ -175,7 +177,7 @@ module systolic2x2 #(
                 if (temp_c00_2) begin
                     c00 <= temp_c00_2;
                 end
-
+                
                 c10        <= temp_c10;
                 c01        <= temp_c11;
                 cout_count <= cout_count + 'b1;

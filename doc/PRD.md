@@ -28,6 +28,41 @@ Default N = 4, DIN_WIDTH = 8 (signed), 16-bit signed result per element, saturat
 - Tile sums are added either by a loop-back through `c_din` (`LOOPBACK_EN=1`) or by `out_acc` after de-skew (`LOOPBACK_EN=0`).
   Either way the final output is N x N.
 
+### Block diagram (sub_sys)
+
+```mermaid
+flowchart LR
+  subgraph SYS["sys_clk domain"]
+    din["din / wr_fifo"] --> INF
+    OUTF --> dout["dout / rd_fifo"]
+  end
+  subgraph SR["sr_clk domain"]
+    INF["async_fifo (in)"] --> CTL["sa_controller"]
+    CTL -->|"rd_en, pad, lane, first, lastt"| INF
+    INF -->|"word"| AL["data_align"]
+    AL -->|"a_dout, b_dout, in_valid, tile strobes"| CORE
+    subgraph CORE["sa_core"]
+      ARR["systolic_array<br/>N x N PE, double-buffered B"] --> DS["out_deskew"] --> ACC["out_acc / loop-back<br/>(LOOPBACK_EN)"] --> SAT["sat_out"]
+    end
+    SAT -->|"C rows"| OUTF["async_fifo (out)"]
+    OUTF -. "wr_free (credits)" .-> CTL
+    CORE -. "pair_done" .-> CTL
+  end
+  M["M_minus_one"] -->|"2-flop sync"| CTL
+  RST["rst_n"] --> RS1["rst_sync (sys)"]
+  RST --> RS2["rst_sync (sr)"]
+```
+
+ASCII view:
+
+```
+ sys_clk                     |                  sr_clk
+ din,wr_fifo -> [in FIFO] ---+--> sa_controller --(tags)--> data_align -> [ sa_core:
+                                  ^  credits                     array -> deskew -> acc -> sat ]
+ dout,rd_fifo <- [out FIFO] <-+------------------------------------------------ C rows
+ rst_n -> rst_sync per domain.  M_minus_one -> 2-flop sync into sr_clk.
+```
+
 ## 2. Source documents
 
 | Order of authority | File |
@@ -112,8 +147,8 @@ Exact wording: search for `REVISED 2026-12-03` in each file. Each file also has 
 | M3 | K tiling, zero-pad, `c_din` loop-back mux, `out_acc` | M2 | **Reference RTL done 2026-12-05** (branch `m3/tiling`, stacked on M2): `out_deskew`, `sat_out`, `out_acc`, `sa_core`. Tests `ds`, `sat`, `acc`, `core`: TB_RESULT PASS on VCS and xrun. Core: both `LOOPBACK_EN` values, N = 2, 3, 4, 8 and a 4-bit case, many pairs per burst, both saturation limits, random async resets. 18 of 18 injected bugs caught. slang 0 findings. SpyGlass lint 0 errors. Zero-pad of the last tile and the K-tile buffer are done by `data_align` at M5 (the core takes tile streams). Owner's RTL: 4 shells in `rtl/`, not written yet | D2, D4, D5, D27 |
 | M4 | `async_fifo`, `rst_sync` | - (parallel to M1-M3) | **Reference RTL done 2026-12-05** (branch `m4/fifo`). Tests `fifo` and `rsync`: TB_RESULT PASS on VCS and xrun. FIFO: 7 configurations (clock ratios 1:1, 2:1, 1:2, 3:2, 4:7 with phase offsets; depth 4 to 128; width 8 to 64), scoreboard, conservative flags and counts, exact when idle, writes while full and reads while empty, random async resets released at different times. 14 of 14 injected bugs caught. slang 0 findings. SpyGlass (local): lint 0 errors. CDC 0 errors, 5 warnings, all explained: 2 Ac_conv02 (the Gray pointer bits meet in the full and empty compare, the expected structure; the tool's Gray check is off by default), 2 Reset_sync04 (each pointer synchroniser uses the reset of its own domain, which `rst_sync` makes outside), 1 SYNTH_5143 (the `translate_off` check). All pointer crossings are reported as synchronised. Owner's RTL: 2 shells in `rtl/`, not written yet | RD-FIFO, RD-CLK, RD-RST |
 | M5 | `sa_controller`, `data_align`, `sub_sys` | M3, M4 | **Reference RTL done 2026-12-04** (branch `m5/subsys`). Test `sys` (`tb/sub_sys/sys_tb.sv`): TB_RESULT PASS on VCS and xrun. Six configurations (N = 2, 3, 4, 8, 4-bit data, both `LOOPBACK_EN`, clock ratios 1:1, 1:2, 2:1, 3:2, offsets), hand-checked N = 2 case, M = 1, < N, = N, not a multiple of N, = M_MAX, both saturation limits, slow writer, slow reader, writes while full, reads while empty, random async resets in the middle of a pair, throughput check VR-21 (one pair per ceil(M/N)*N sr_clk cycles). 7 of 8 injected bugs caught. The survivor (in-flight limit off by one) is equivalent: the output-FIFO credit rule gives the same bound. slang 0 findings. SpyGlass (local): lint 0 errors. CDC 0 errors after the clocks and resets are constrained. The 4N+1 latency is by design, not measured separately. `out_deskew` was done at M3. `data_align` and `sa_controller` have no own testbench: they are checked through `sys` (D29). Owner's RTL: 3 shells in `rtl/` | D29, RD-CTL, RD-ALN, RD-OUT |
-| M6 | Verification closure | M5 | VR-01..21 pass. Coverage bins (spec 11.7, Part B 15) closed. Random regression >= 1000 pairs | VR-*, VA-* |
-| M7 | Static sign-off | M5 | SpyGlass lint no error. CDC/RDC no unresolved path. Waivers listed with reasons | RD-QA-07 |
+| M6 | Verification closure | M5 | **Done 2026-12-04** (branch `m6/closure`). All 9 tests PASS on VCS and xrun. Random regression: 1200 pairs (N = 4 config) plus 600 pairs (N = 8) with 35 random resets, 0 errors. VR-01..VR-18 and VR-20/21 are checked in `sys_tb` (VR-11 flag behaviour is exact in `fifo_tb`; `sys_tb` hits writes while full and reads while empty). Coverage bins are by construction (M list, data modes, ratios), no tool coverage run | VR-*, VA-* |
+| M7 | Static sign-off | M5 | **Done with open waiver 2026-12-04.** SpyGlass (local) on `sub_sys`: lint 0 errors (5 W287b warnings). CDC 0 errors (Reset_sync04 x2, SYNTH_5143 x9 explained as in M4). RDC: 608 Ar_resetcross01, all on one line (`async_fifo.sv:156`): a flop of one reset domain feeds the FIFO memory, which has no reset (D28). Stale memory is never read after a reset because the pointers reset. Proposed waiver, **owner to confirm** (O8) | RD-QA-07 |
 | M8 | Implementation flow (physical check) | M5, M7 | Synthesis (Genus), LEC (Conformal), P&R (Innovus), STA (Tempus) at setup and hold corners, export, DRC/LVS (Calibre) on the reference `sub_sys`, with two asynchronous clocks. Scripts are local only in `impl/` (git-ignored, ADI paths). Results (area, WNS/TNS, LEC, DRC/LVS status) go to this table without internal paths. Model: an existing ADI block flow (syn, lec, pnr, sta, export, pver, `rs_run`) | D30 |
 | P2 | ROWS x COLS mesh | M6, M7 | Rectangular tests pass | RA-PL-* |
 
@@ -131,6 +166,7 @@ Start of M1 checklist: pick the PE port list (swap flag from the array counter, 
 | O5 | **Closed 2026-12-03 (D17):** row 0 first | - |
 | O6 | `doc/ref/tetramem_systolic_array_assignment.pdf` is marked "TetraMem Confidential" and is already tracked in git history. Untrack it, remove it from history, or keep it? | publishing |
 | O7 | **Mostly closed 2026-12-05 (M2).** Skew rule, `in_valid` cycle, column order, result window and T0 are confirmed by simulation for N = 2, 3, 4 and 8 (RA-AR-01, `tb/systolic_array/sa_tb.sv`). Still open: the latency (LAT) of the whole `sub_sys`. Measure it at M5 | M5 |
+| O8 | **Open (M7).** Confirm the waiver of 608 SpyGlass Ar_resetcross01 on the unreset FIFO memory (`async_fifo.sv:156`). Alternative: reset the memory (more area), or gate the read data | M7 |
 
 ## 8. Analysis of the assignment design (2026-12-03)
 

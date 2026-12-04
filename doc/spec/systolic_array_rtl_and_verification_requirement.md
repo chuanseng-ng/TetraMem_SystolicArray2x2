@@ -155,7 +155,7 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 ### 5.2 Input timing
 
 **RA-FN-10:** The module expects skewed inputs. Row r of A and column c of B arrive later than row 0 and column 0 by r cycles and c cycles. The module does not skew the inputs (the data alignment unit does).
-**RA-FN-11:** **[DEFERRED]** Which skew rule the module expects. Figure 6 of the assignment shows one cycle of delay for each row and each column.
+**RA-FN-11 [CONFIRMED 2026-12-05]:** The array expects one cycle of delay for each row of A and for each column of B (RA-AR-01). `tb/systolic_array/sa_tb.sv` checks this for N = 2, 3, 4 and 8.
 **RA-FN-12 [REVISED 2026-12-04, D25 (replaces D21)]:** The array must make the load and swap strobes from `in_valid`. `in_valid` rises in the cycle T of the first B preload row. A counter counts the cycles in which `in_valid` is high, modulo N, from T (value 0). The load strobe is high in the cycle with the counter at N - 1 (cycle T + N - 1, and every N cycles after). The swap strobe is high in the cycle with the counter at 0 after the first N cycles (cycle T + N, the first A row, and every N cycles after). The counter returns to 0 when `in_valid` is low. A gap of `in_valid` inside a burst is not allowed (the pipeline has no stall). Between two bursts `in_valid` must be low for at least one cycle. The strobes can be made one cycle early from registers. Only the ports are checked (RA-AR-01).
 **RA-FN-13 [REVISED 2026-12-03]:** The array works on one N x N tile for each pass. `sub_sys` makes ceil(M/N) passes for one matrix pair. The array must not need M as a port. A pair of tiles can follow with no idle cycle.
 **RA-FN-14 [REVISED 2026-12-03, D14]:** M of 1 or more is supported (REQ-M-04). The array sees only tiles. The zero-pad of the last tile is done by `sub_sys` (RD-DAT-04), so the array has no limit on M.
@@ -166,7 +166,7 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 **RA-FN-21:** Column c must start one cycle after column c - 1. (Figure 6: the diagonal pattern.)
 **RA-FN-22:** `c_dout` must be zero in each cycle when there is no valid C element.
 **RA-FN-23 [REVISED 2026-12-04]:** `out_valid` must be high for one cycle for each tile pass. It must be high in the cycle of the last C element of the tile pass (C[N-1][N-1], the element in column N - 1 that leaves last).
-**RA-FN-24:** **[DEFERRED]** The order of the N elements in one column (top row first, or bottom row first). The order of Figure 6 depends on the subscript rule, so confirm it.
+**RA-FN-24 [CONFIRMED 2026-12-05]:** Row 0 of a tile leaves first. Column c gives C[i][c] in cycle T + 2N + p*N + i + c, for i = 0 .. N - 1 (RA-AR-01, PRD D17).
 
 ### 5.4 c_din
 
@@ -483,13 +483,13 @@ flowchart TB
 | No. | Item | Reference |
 |---|---|---|
 | 1 | (closed 2026-12-03, D14: M of 1 or more) | RA-FN-14, RA-TM-05, VA-FN-05 |
-| 2 | PE structure (weight buffer control signals) | Section 3.3 |
-| 3 | Skew rule for the inputs | RA-FN-11 |
-| 4 | Cycle of `in_valid` | RA-FN-12 |
-| 5 | Order of the elements in a column of `c_dout` | RA-FN-24 |
-| 6 | Result window position (sub-system capture) | RA-FN-23 |
-| 7 | Value of T0 and latency formula (initial testbench) | RA-TM-03, RA-TM-04 |
-| 8 | Timing of `c_din` for each element | RA-FN-33 |
+| 2 | (closed 2026-12-04, D24: three B registers, load and swap strobes) | Section 3.3, RA-PE-10 |
+| 3 | (closed 2026-12-05: one cycle for each row and column) | RA-FN-11 |
+| 4 | (closed 2026-12-04, D25: `in_valid` rises with the first B row) | RA-FN-12 |
+| 5 | (closed 2026-12-05: row 0 first) | RA-FN-24 |
+| 6 | (closed 2026-12-05: `out_valid` at T + 4N - 2 + p*N, valid window of column c in RA-CT-03) | RA-FN-23 |
+| 7 | (T0 closed 2026-12-05: C[i][c] at T + 2N + i + c, RA-TM-03. The latency of the whole sub-system is measured at M5) | RA-TM-03, RA-TM-04 |
+| 8 | Timing of `c_din` for each element (confirmed at M3) | RA-FN-33 |
 
 ### 18.3 Open points
 

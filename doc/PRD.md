@@ -125,7 +125,7 @@ Start of M1 checklist: pick the PE port list (swap flag from the array counter, 
 | O4 | **Closed 2026-12-03:** left unchecked on purpose. Legacy is reference only. No hang was seen in VCS and xrun | - |
 | O5 | **Closed 2026-12-03 (D17):** row 0 first | - |
 | O6 | `doc/ref/tetramem_systolic_array_assignment.pdf` is marked "TetraMem Confidential" and is already tracked in git history. Untrack it, remove it from history, or keep it? | publishing |
-| O7 | Remaining `[DEFERRED]` spec items (skew rule, `in_valid` cycle, column order, result window, LAT): legacy RTL cannot answer them. Measure on the new array in M2. First `in_valid` cycle is decided (D21). T0 now has a derived value (T0 = N, Section 8), hand-checked for N = 2 only | M2, M5 |
+| O7 | **Mostly closed 2026-12-05 (M2).** Skew rule, `in_valid` cycle, column order, result window and T0 are confirmed by simulation for N = 2, 3, 4 and 8 (RA-AR-01, `tb/systolic_array/sa_tb.sv`). Still open: the latency (LAT) of the whole `sub_sys`. Measure it at M5 | M5 |
 
 ## 8. Analysis of the assignment design (2026-12-03)
 

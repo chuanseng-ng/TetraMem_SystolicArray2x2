@@ -17,4 +17,5 @@ tb/sub_sys/       sub-system testbench    (VR-*)              M5-M6
 Every testbench must self-check against a signed reference model with saturation
 (REQ-ARITH-02) and print `PASS`/`FAIL`. Packing/skew rules live in one function each (VA-ENV-01, REQ-DAT note).
 Run: `make -C sim SIM=vcs TARGET=pe` (or `SIM=xrun`). This tests `src/` (reference RTL). Add `IMPL=rtl` to test your own RTL in `rtl/` with the same testbench.
+Array test: `make -C sim SIM=vcs TARGET=sa` (`tb/systolic_array/sa_tb.sv`): hand-checked N = 2 case, random bursts with gaps and garbage on unused cycles, random asynchronous resets, N = 2, 3, 4, 8 and a 4-bit case. It checks every output port in every cycle against the contract RA-AR-01. The run fails unless the log has `TB_RESULT: PASS`.
 `tb/pe/pe_tb.sv`: directed tests with hand-computed values, a model-based checker (independent of the RTL structure) and 20000 random cycles with random asynchronous resets, for DIN_WIDTH/ACC_WIDTH = 4/9, 8/24 and 16/40.

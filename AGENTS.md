@@ -16,8 +16,8 @@ Start here, in this order: `doc/PRD.md` (decisions, open items, roadmap), then t
 doc/MRD.md  doc/PRD.md       why / what / plan / decisions / open items
 doc/spec/                    requirement docs (IDs: REQ-, RD-, RA-, VR-, VA-)
 doc/ref/                     original PDFs/docx (read-only reference)
-src/  etc/src_<t>.f        AI reference RTL (src/pe.sv). Do not edit to match rtl/
-rtl/  etc/rtl_<t>.f        the owner's own RTL (shell). Same testbench as src/ (PRD D23). <t> = pe
+src/  etc/src_<t>.f        AI reference RTL (src/pe.sv, src/systolic_array.sv). Do not edit to match rtl/
+rtl/  etc/rtl_<t>.f        the owner's own RTL (shells). Same testbench as src/ (PRD D23). <t> = pe or sa
 tb/                        tests, shared by src/ and rtl/ (tb/pe/pe_tb.sv)
 legacy/systolic2x2/          frozen original 2x2 design + 3 testbenches (commit 9623df1)
 sim/Makefile                 VCS / xrun driver
@@ -59,7 +59,7 @@ static/                      SpyGlass flow. LOCAL ONLY (git-ignored: ADI-interna
 make -C sim SIM=vcs  TB=1          # legacy testbench 1..3. SIM is required (vcs or xrun). No default
 make -C sim SIM=xrun TB=2
 make -C sim SIM=vcs TARGET=pe      # PE unit test on src/ (self-checking, fails unless TB_RESULT: PASS)
-make -C sim SIM=vcs TARGET=pe IMPL=rtl   # the same test on the owner's rtl/
+make -C sim SIM=vcs TARGET=sa      # array test on src/. Add IMPL=rtl for the owner's rtl/ (also TARGET=pe)
 make -C sim lint TB=1              # slang elaboration check (no SIM needed). TARGET=pe also works
 make -C sim clean
 make -C static lint                # SpyGlass lint. Also: cdc, rdc, adivcg. Local only. Prints the Total line. make exits 0 even on errors

@@ -3,7 +3,7 @@
 A parameterised weight-stationary systolic matrix-multiply sub-system (`sub_sys`), grown from a
 2x2 interview design. The PE keeps a double-buffered B (weight) element.
 
-Status: restructured (milestone M0). New RTL starts at M1. See `doc/PRD.md` for the plan.
+Status: M0 (restructure) merged. M1 (PE with double-buffered B) done on branch `m1/pe-double-buffer`. See `doc/PRD.md` for the plan.
 
 ## Where to look
 
@@ -14,7 +14,7 @@ Status: restructured (milestone M0). New RTL starts at M1. See `doc/PRD.md` for 
 | Requirements (REQ/RD/RA/VR/VA IDs) | `doc/spec/` |
 | Original assignment, lab, design report | `doc/ref/` |
 | Original 2x2 design and tests | `legacy/systolic2x2/` (see its README for known issues) |
-| New design / testbenches | `rtl/`, `tb/` (empty until M1) |
+| New design | `src/` (AI reference RTL: `pe.sv`), `rtl/` (your RTL: `pe.sv` shell), `tb/pe/` (same test for both) |
 | Agent / contributor rules | `AGENTS.md` |
 
 ## Quick start
@@ -23,6 +23,8 @@ Status: restructured (milestone M0). New RTL starts at M1. See `doc/PRD.md` for 
 make -C sim SIM=vcs  TB=1     # run the legacy 2x2 testbench 1 (TB=1|2|3)
 make -C sim SIM=xrun TB=1
 make -C sim lint TB=1         # slang
+make -C sim SIM=vcs TARGET=pe             # PE test on src/ (reference RTL)
+make -C sim SIM=vcs TARGET=pe IMPL=rtl    # same test on rtl/ (your RTL)
 ```
 
 `SIM` has no default. Outputs go to `sim/work/` (git-ignored).

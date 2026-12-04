@@ -16,7 +16,9 @@ Start here, in this order: `doc/PRD.md` (decisions, open items, roadmap), then t
 doc/MRD.md  doc/PRD.md       why / what / plan / decisions / open items
 doc/spec/                    requirement docs (IDs: REQ-, RD-, RA-, VR-, VA-)
 doc/ref/                     original PDFs/docx (read-only reference)
-rtl/  tb/  etc/rtl.f         new design (empty until milestone M1)
+src/  etc/src_<t>.f        AI reference RTL (src/pe.sv). Do not edit to match rtl/
+rtl/  etc/rtl_<t>.f        the owner's own RTL (shell). Same testbench as src/ (PRD D23). <t> = pe
+tb/                        tests, shared by src/ and rtl/ (tb/pe/pe_tb.sv)
 legacy/systolic2x2/          frozen original 2x2 design + 3 testbenches (commit 9623df1)
 sim/Makefile                 VCS / xrun driver
 static/                      SpyGlass flow. LOCAL ONLY (git-ignored: ADI-internal paths)
@@ -33,9 +35,10 @@ static/                      SpyGlass flow. LOCAL ONLY (git-ignored: ADI-interna
    `[DEFERRED]` check after real RTL/sim exists. `[KNOWN LIMITATION]` not a bug. `[REVISED]` changed on that date. `[OPEN]` unresolved.
 5. **Traceability:** put the requirement ID in a comment next to the RTL/test that implements it.
    Keep IDs stable. Never renumber.
-6. **Do not edit `legacy/`** except its README. It is a reference. It is unsigned, fixed 2x2.
-7. **Git:** work on a branch. Use `git mv` for moves. Do not commit or push unless the owner asks.
-8. **Confidential / ADI material:** do not add ADI-internal paths, scripts, tool output or the
+6. **`rtl/` belongs to the owner** (PRD D23). Do not write or edit files in `rtl/`, `etc/rtl_*.f` or the testbench to help `rtl/` pass, unless the owner asks. AI-written RTL goes in `src/`.
+7. **Do not edit `legacy/`** except its README. It is a reference. It is unsigned, fixed 2x2.
+8. **Git:** work on a branch. Use `git mv` for moves. Do not commit or push unless the owner asks.
+9. **Confidential / ADI material:** do not add ADI-internal paths, scripts, tool output or the
    confidential assignment text to tracked files. See `.gitignore`. Do not copy `static/` content into docs.
 
 ## RTL conventions (RD-QA-*, RA-QA-*)
@@ -55,7 +58,9 @@ static/                      SpyGlass flow. LOCAL ONLY (git-ignored: ADI-interna
 ```sh
 make -C sim SIM=vcs  TB=1          # legacy testbench 1..3. SIM is required (vcs or xrun). No default
 make -C sim SIM=xrun TB=2
-make -C sim lint TB=1              # slang elaboration check (no SIM needed)
+make -C sim SIM=vcs TARGET=pe      # PE unit test on src/ (self-checking, fails unless TB_RESULT: PASS)
+make -C sim SIM=vcs TARGET=pe IMPL=rtl   # the same test on the owner's rtl/
+make -C sim lint TB=1              # slang elaboration check (no SIM needed). TARGET=pe also works
 make -C sim clean
 make -C static lint                # SpyGlass lint. Also: cdc, rdc, adivcg. Local only. Prints the Total line. make exits 0 even on errors
 slang --timescale 1ns/1ns -f <filelist> <tb.sv> --top <top>

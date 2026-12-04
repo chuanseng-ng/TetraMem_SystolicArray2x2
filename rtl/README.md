@@ -8,9 +8,15 @@ The AI reference implementation is in `../src/` (PRD D23). Do not read it first 
 |---|---|---|---|---|
 | `pe.sv` | M1, PE (v2, PRD D24) | `../etc/rtl_pe.f` | `make -C sim SIM=vcs TARGET=pe IMPL=rtl` | RA-PE-11 (ports), RA-PE-12 (behaviour) |
 | `systolic_array.sv` | M2, N x N array | `../etc/rtl_sa.f` | `make -C sim SIM=vcs TARGET=sa IMPL=rtl` | RA-IF-01 (ports), RA-AR-01 (timing) |
+| `out_deskew.sv` | M3, column de-skew | `../etc/rtl_ds.f` | `make -C sim SIM=vcs TARGET=ds IMPL=rtl` | RA-DS-01 |
+| `sat_out.sv` | M3, saturation | `../etc/rtl_sat.f` | `make -C sim SIM=vcs TARGET=sat IMPL=rtl` | RA-SAT-01 |
+| `out_acc.sv` | M3, tile accumulator | `../etc/rtl_acc.f` | `make -C sim SIM=vcs TARGET=acc IMPL=rtl` | RA-ACC-01 |
+| `sa_core.sv` | M3, tiled core | `../etc/rtl_core.f` | `make -C sim SIM=vcs TARGET=core IMPL=rtl` | RA-CORE-01 |
+| `systolic_array.sv` | M2, N x N array | `../etc/rtl_sa.f` | `make -C sim SIM=vcs TARGET=sa IMPL=rtl` | RA-IF-01 (ports), RA-AR-01 (timing) |
 
 Rules for a fair comparison:
-- The testbenches are the same for both implementations: `tb/pe/pe_tb.sv`, `tb/systolic_array/sa_tb.sv`. Do not change them for your RTL.
+- The testbenches are the same for both implementations (`tb/*/`). Do not change them for your RTL.
+- Good order: `sat_out`, `out_deskew`, `out_acc` (small, one clear contract each), then `pe`, `systolic_array`, then `sa_core`. `rtl_core.f` lists all files.
 - Add new files to the filelist of the stage (leaf modules first). `rtl_sa.f` already lists `rtl/pe.sv` and `rtl/systolic_array.sv`.
 - The module names, parameters and ports must match the spec.
 - `SIM=xrun` also works.

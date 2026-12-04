@@ -172,7 +172,7 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 
 **RA-FN-30:** When `c_din` is zero, C must be equal to the product sum of RA-FN-01.
 **RA-FN-31 [DECIDED] [REVISED 2026-12-03]:** `c_din` must be added to the sum. The result is C[i][c] = (sum of the products of this tile) + `c_din` for that element. Saturation to 2 x DIN_WIDTH bits is done only for the final tile of a pair (RA-FN-04). `sub_sys` connects `c_din` to zero, or to the loop-back of the partial sums, through a mux selected by the parameter `LOOPBACK_EN` (D5).
-**RA-FN-33 [REVISED 2026-12-03]:** Timing of `c_din` (derived from RA-TM-03, 2026-12-03). The element C[i][j] of tile pass p leaves the bottom of column j at cycle p x N + i + j + N. Tile pass p + 1 starts N cycles later, so A[i] reaches PE(0,j) at cycle (p + 1) x N + i + j. This is the same cycle. Therefore, for tiles that follow each other with a period of N, the loop-back needs **no delay buffer**: the registered output of the bottom of column j connects directly to `c_din[j]`. The first tile pass of a pair must see zero on `c_din`. The `c_din` mux in `sub_sys` selects zero for that pass. The width of the loop-back path and `c_din` is ACC_WIDTH (D15). Only the final tile saturates. **[DEFERRED]** Confirm in simulation (M3), including the case when a pair is delayed by FIFO or credit stalls: the loop-back is valid only when the tiles of one pair are back-to-back (RD-CTL-02). The legacy design (`../../legacy/systolic2x2`) has a Part 2 loop-back, but it is a fixed 2x2 design. It does not answer this for N, M in general.
+**RA-FN-33 [REVISED 2026-12-03]:** Timing of `c_din` (derived from RA-TM-03, 2026-12-03). The element C[i][j] of tile pass p leaves the bottom of column j at cycle p x N + i + j + N. Tile pass p + 1 starts N cycles later, so A[i] reaches PE(0,j) at cycle (p + 1) x N + i + j. This is the same cycle. Therefore, for tiles that follow each other with a period of N, the loop-back needs **no delay buffer**: the registered output of the bottom of column j connects directly to `c_din[j]`. The first tile pass of a pair must see zero on `c_din`. The `c_din` mux in `sub_sys` selects zero for that pass. The width of the loop-back path and `c_din` is ACC_WIDTH (D15). Only the final tile saturates. **[CONFIRMED 2026-12-05]** `tb/sa_core/core_tb.sv` confirms this for N = 2, 3, 4 and 8 with the tile passes back to back. The loop-back is valid only when the tiles of one pair are back to back: a stall inside a pair is not allowed (RD-CTL-02, RD-CTL-03). The legacy design (`../../legacy/systolic2x2`) has a Part 2 loop-back, but it is a fixed 2x2 design. It does not answer this for N, M in general.
 **RA-FN-32:** The default is to drive `c_din` with zero at all times. The module must give a correct result for this case.
 
 ## 6. PE Requirements
@@ -248,6 +248,18 @@ With `rst_n` low, the reset acts at once, with no clock edge. All outputs are 0.
 | `out_valid` | T + 4N - 2 + p x N | 1 |
 
 In every other cycle `c_dout[c]` = 0 and `out_valid` = 0. The data on `a_din`, `b_din` and `c_din` in the cycles that the table does not list is ignored (the testbench drives random values). With `rst_n` low the reset acts at once: `c_dout` and `out_valid` are 0, and a burst in flight is lost. The first burst after the reset must work.
+
+### 8.1c Blocks of milestone M3 (RA-DS-01, RA-SAT-01, RA-ACC-01, RA-CORE-01)
+
+**[NEW 2026-12-05, D27]** The M3 blocks add the tile passes of a matrix pair and give the final rows. Each block has its own testbench. The same testbench tests `src/` and `rtl/`.
+
+**RA-DS-01 (`out_deskew`, `tb/out_deskew/ds_tb.sv`):** `row_o[c](t) = col_i[c](t - (N-1-c))`. Column N-1 is a wire. Column 0 has N-1 registers. Reset clears the registers at once. Signed, W bits. No valid signal. (RD-OUT-01, RD-OUT-02)
+
+**RA-SAT-01 (`sat_out`, `tb/sat_out/sat_tb.sv`):** Combinational. `y_o[i]` = `MAX_OUT` if `x_i[i]` > `MAX_OUT`; `MIN_OUT` if `x_i[i]` < `MIN_OUT`; else `x_i[i]` (low OUT_W bits). `MAX_OUT` = 2^(OUT_W-1) - 1. `MIN_OUT` = -2^(OUT_W-1). IN_W is greater than OUT_W. No wrap. (RA-FN-04, RD-OUT-07, VA-DT-05)
+
+**RA-ACC-01 (`out_acc`, `tb/out_acc/acc_tb.sv`):** Adds the result rows of the tile passes of one pair (used when `LOOPBACK_EN` = 0). A pass has N rows, one row in each cycle (`valid_i` high). `first_i` and `last_i` are constant for the N rows of a pass. At each rising edge with `valid_i` high: `i` = the number of `valid_i` cycles since `valid_i` went high, modulo N. `s` = (`first_i` ? 0 : acc[i]) + `row_i`, exact, for each column. acc[i] = `s`. If `last_i` is high, `sum_o` = `s` and `valid_o` = 1 in the next cycle. In every other cycle `sum_o` = 0 and `valid_o` = 0. Latency: 1 cycle. A burst of `valid_i` is a multiple of N cycles. Reset clears all.
+
+**RA-CORE-01 (`sa_core`, `tb/sa_core/core_tb.sv`):** The core has the array (RA-AR-01), the `c_din` loop-back mux (`LOOPBACK_EN`), `out_deskew`, `out_acc` or a register stage, and `sat_out`. Ports: `in_valid`, `a_din[]`, `b_din[]` as the array. The array `c_din` is made inside. `tile_first_i`: one-cycle strobe in the cycle of the first A row at PE(0,0) of the first tile pass of a pair (cycle T + N + p x N). `tile_last_i`: the same, for the last tile pass of a pair. A pair with one pass has both strobes in the same cycle. Outputs: `row_o[c]` (signed, 2 x DIN_WIDTH, saturated) and `row_valid_o`. Let S be the cycle of the first A row of the last pass of a pair. Row i of C is on `row_o` at cycle S + 2N + i, with `row_valid_o` high, for i = 0 .. N - 1. C[i][c] = saturate( sum over the passes of the pair and over k of A_t[i][k] x B_t[k][c] ). In every other cycle `row_o` = 0 and `row_valid_o` = 0. `LOOPBACK_EN` = 0 and 1 give the same output. With `LOOPBACK_EN` = 1, `c_din[c]` is 0 in the first pass of a pair (window delayed by c), and the array output of the same cycle in the other passes (no delay buffer, RA-FN-33).
 
 
 ### 8.2 Back-to-back operation
@@ -476,6 +488,7 @@ flowchart TB
 | 12 | Tile sum (D5) | `c_din` loop-back or `out_acc`, selected by `LOOPBACK_EN` in `sub_sys` | RA-FN-31 |
 | 13 | PE load strobe (D24) | PE has `ld_i`/`ld_q_o`. Inactive register loads on `ld_i`. Replaces D22 | RA-PE-05, 10..12 |
 | 14 | `in_valid` (D25) | Rises with the first B preload row. Replaces D21 | RA-FN-12, RA-CT-01 |
+| 16 | M3 blocks (D27) | `out_deskew`, `sat_out`, `out_acc`, `sa_core`. Tile position by strobes `tile_first_i`/`tile_last_i`. Core output: de-skewed, saturated rows | RA-DS-01, RA-SAT-01, RA-ACC-01, RA-CORE-01 |
 | 15 | Saturation (D26) | The array does not saturate. `sub_sys` saturates the final tile | RA-FN-04, RA-IF-01 |
 
 ### 18.2 Deferred (check after the initial RTL or testbench is read)
@@ -489,7 +502,7 @@ flowchart TB
 | 5 | (closed 2026-12-05: row 0 first) | RA-FN-24 |
 | 6 | (closed 2026-12-05: `out_valid` at T + 4N - 2 + p*N, valid window of column c in RA-CT-03) | RA-FN-23 |
 | 7 | (T0 closed 2026-12-05: C[i][c] at T + 2N + i + c, RA-TM-03. The latency of the whole sub-system is measured at M5) | RA-TM-03, RA-TM-04 |
-| 8 | Timing of `c_din` for each element (confirmed at M3) | RA-FN-33 |
+| 8 | (closed 2026-12-05, M3: no delay buffer, tiles back to back) | RA-FN-33 |
 
 ### 18.3 Open points
 
@@ -499,6 +512,7 @@ None. O1, O2, O3 and O8 are closed (D14, D15, D19, D20 in `../PRD.md`). The item
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | **M3.** New blocks and contracts: RA-DS-01, RA-SAT-01, RA-ACC-01, RA-CORE-01 (section 8.1c). PRD D27 |
 | 2026-12-04 (b) | **M2.** PE v2 with load strobe (D24, replaces D22): RA-PE-05, 10, 11, 12. `in_valid` rises with the first B preload row (D25, replaces D21): RA-FN-12, RA-CT-01, RA-TM-01, RA-TM-03. The array is exact and does not saturate (D26): RA-IF-01, RA-FN-04, RA-PE-02, port table. New RA-AR-01 (array cycle-accurate contract). Reason: model showed the M1 PE fails in an array (RA-PE-10) |
 | 2026-12-04 | Added RA-PE-12 (PE cycle-accurate contract) and marked RA-PE-10 as the reference implementation (`src/pe.sv`), D23 |
 | 2026-12-03 (d) | O8 closed (D20: no `tile_done`, `sub_sys` counts `out_valid` pulses). RA-FN-12 first `in_valid` cycle decided from the legacy RTL (D21). Revised: RA-IF-01, RA-FN-12, 18.3 |

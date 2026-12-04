@@ -5,11 +5,18 @@
 #   make -C sim lint     TB=1            # slang elaboration check only (no SIM needed)
 #   make -C sim clean
 #
-# TARGET=legacy is the only target until the new design has RTL (milestone M1).
+# TARGET=legacy: the 2x2 reference design.
+# TARGET=pe: PE unit test (tb/pe/pe_tb.sv).
+# IMPL selects the RTL under test for TARGET=pe. The testbench is the same for both:
+#   IMPL=src  reference implementation (src/, filelist etc/src_<target>.f). Default.
+#   IMPL=rtl  your implementation      (rtl/, filelist etc/rtl_<target>.f).
+# Example: make -C sim SIM=vcs TARGET=pe IMPL=rtl
+# Self-checking targets (not legacy) must print TB_RESULT: PASS, or make fails.
 # Output goes to sim/work/<target>_tb<TB>/.
 
 TARGET ?= legacy
 TB     ?= 1
+IMPL   ?= src
 ROOT   := $(abspath $(CURDIR)/..)
 
 ifeq ($(TARGET),legacy)
@@ -18,11 +25,23 @@ ifeq ($(TARGET),legacy)
   TB_SV   := $(DIR)/tb/testbench_$(TB).sv
   TOP     := SystolicArray2x2_tb
   SRC_DIR := $(DIR)
+else ifeq ($(TARGET),pe)
+  ifeq ($(filter $(IMPL),src rtl),)
+    $(error IMPL=$(IMPL) is not supported. Use IMPL=src or IMPL=rtl)
+  endif
+  DIR     := $(ROOT)
+  RTL_F   := $(DIR)/etc/$(IMPL)_$(TARGET).f
+  ifeq ($(strip $(shell grep -vE '^[[:space:]]*(//|$$)' $(RTL_F) 2>/dev/null)),)
+    $(error $(RTL_F) lists no files. Add your files there, or use IMPL=src)
+  endif
+  TB_SV   := $(DIR)/tb/pe/pe_tb.sv
+  TOP     := pe_tb
+  SRC_DIR := $(DIR)
 else
-  $(error TARGET=$(TARGET) is not supported yet. Only TARGET=legacy exists)
+  $(error TARGET=$(TARGET) is not supported. Use TARGET=legacy or TARGET=pe)
 endif
 
-WORK := $(CURDIR)/work/$(TARGET)_tb$(TB)
+WORK := $(CURDIR)/work/$(TARGET)$(if $(filter pe,$(TARGET)),_$(IMPL))_tb$(TB)
 TS   := 1ns/1ns
 
 .DEFAULT_GOAL := run
@@ -45,6 +64,9 @@ ifeq ($(SIM),vcs)
 else
 	cd $(SRC_DIR) && xrun -sv -64bit -timescale $(TS) -f $(RTL_F) $(TB_SV) -top $(TOP) \
 	  -access +r -xmlibdirname $(WORK)/xcelium.d -l $(WORK)/run.log
+endif
+ifneq ($(TARGET),legacy)
+	@grep -q "TB_RESULT: PASS" $(WORK)/run.log && echo "TB_RESULT: PASS" || { echo "TB_RESULT: FAIL (see $(WORK)/run.log)"; exit 1; }
 endif
 
 lint:

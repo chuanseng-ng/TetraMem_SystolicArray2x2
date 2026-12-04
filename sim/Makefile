@@ -10,6 +10,7 @@
 #   pe    PE (tb/pe)                      sa    systolic array (tb/systolic_array)
 #   ds    out_deskew (tb/out_deskew)      sat   sat_out (tb/sat_out)
 #   acc   out_acc (tb/out_acc)            core  sa_core (tb/sa_core)
+#   fifo  async_fifo (tb/async_fifo)      rsync rst_sync (tb/rst_sync)
 # IMPL selects the RTL under test. The testbench is the same for both:
 #   IMPL=src  reference implementation (src/, filelist etc/src_<target>.f). Default.
 #   IMPL=rtl  your implementation      (rtl/, filelist etc/rtl_<target>.f).
@@ -28,7 +29,7 @@ ifeq ($(TARGET),legacy)
   TB_SV   := $(DIR)/tb/testbench_$(TB).sv
   TOP     := SystolicArray2x2_tb
   SRC_DIR := $(DIR)
-else ifneq ($(filter $(TARGET),pe sa ds sat acc core),)
+else ifneq ($(filter $(TARGET),pe sa ds sat acc core fifo rsync),)
   ifeq ($(filter $(IMPL),src rtl),)
     $(error IMPL=$(IMPL) is not supported. Use IMPL=src or IMPL=rtl)
   endif
@@ -38,6 +39,8 @@ else ifneq ($(filter $(TARGET),pe sa ds sat acc core),)
   TBDIR_sat  := sat_out
   TBDIR_acc  := out_acc
   TBDIR_core := sa_core
+  TBDIR_fifo := async_fifo
+  TBDIR_rsync := rst_sync
   DIR     := $(ROOT)
   RTL_F   := $(DIR)/etc/$(IMPL)_$(TARGET).f
   ifeq ($(strip $(shell grep -vE '^[[:space:]]*(//|$$)' $(RTL_F) 2>/dev/null)),)
@@ -47,10 +50,10 @@ else ifneq ($(filter $(TARGET),pe sa ds sat acc core),)
   TOP     := $(TARGET)_tb
   SRC_DIR := $(DIR)
 else
-  $(error TARGET=$(TARGET) is not supported. Use TARGET=legacy, pe, sa, ds, sat, acc or core)
+  $(error TARGET=$(TARGET) is not supported. Use TARGET=legacy, pe, sa, ds, sat, acc, core, fifo or rsync)
 endif
 
-WORK := $(CURDIR)/work/$(TARGET)$(if $(filter pe sa ds sat acc core,$(TARGET)),_$(IMPL))_tb$(TB)
+WORK := $(CURDIR)/work/$(TARGET)$(if $(filter pe sa ds sat acc core fifo rsync,$(TARGET)),_$(IMPL))_tb$(TB)
 TS   := 1ns/1ns
 
 .DEFAULT_GOAL := run

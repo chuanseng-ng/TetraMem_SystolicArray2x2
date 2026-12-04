@@ -11,6 +11,8 @@ The AI reference implementation is in `../src/` (PRD D23). Do not read it first 
 | `out_deskew.sv` | M3, column de-skew | `../etc/rtl_ds.f` | `make -C sim SIM=vcs TARGET=ds IMPL=rtl` | RA-DS-01 |
 | `sat_out.sv` | M3, saturation | `../etc/rtl_sat.f` | `make -C sim SIM=vcs TARGET=sat IMPL=rtl` | RA-SAT-01 |
 | `out_acc.sv` | M3, tile accumulator | `../etc/rtl_acc.f` | `make -C sim SIM=vcs TARGET=acc IMPL=rtl` | RA-ACC-01 |
+| `async_fifo.sv` | M4, dual-clock FIFO | `../etc/rtl_fifo.f` | `make -C sim SIM=vcs TARGET=fifo IMPL=rtl` | RD-AF-01 |
+| `rst_sync.sv` | M4, reset synchroniser | `../etc/rtl_rsync.f` | `make -C sim SIM=vcs TARGET=rsync IMPL=rtl` | RD-RS-01 |
 | `sa_core.sv` | M3, tiled core | `../etc/rtl_core.f` | `make -C sim SIM=vcs TARGET=core IMPL=rtl` | RA-CORE-01 |
 | `systolic_array.sv` | M2, N x N array | `../etc/rtl_sa.f` | `make -C sim SIM=vcs TARGET=sa IMPL=rtl` | RA-IF-01 (ports), RA-AR-01 (timing) |
 

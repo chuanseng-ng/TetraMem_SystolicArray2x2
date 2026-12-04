@@ -125,14 +125,14 @@ flowchart TB
 |---|---|---|---|
 | `rst_n` | in | 1 | Reset. Active low |
 | `clk` | in | 1 | Clock |
-| `c_din[0:N-1]` | in | 2 x DIN_WIDTH | Partial sum input at the top of each column. Must be 0 at the start of each new matrix pair |
+| `c_din[0:N-1]` | in | ACC_WIDTH | **[REVISED 2026-12-04, D15]** Partial sum added at the top of column c, for the slot C[i][c] (RA-AR-01). Signed. Zero for the first tile pass of a pair |
 | `a_din[0:N-1]` | in | DIN_WIDTH | Elements of A, one for each PE row. Signed |
 | `b_din[0:N-1]` | in | DIN_WIDTH | **[REVISED 2026-12-03]** Elements of B for the preload of the next tile, one for each PE column. Signed. The bottom row of the tile enters first (see RA-FN-02). Column c is delayed by c cycles |
-| `in_valid` | in | 1 | **[REVISED 2026-12-03, D19]** Level signal, as in the assignment: high when A and B (preload and stream) are valid. It must be high for each cycle of a matrix pair with no gap. The array counts the cycles of `in_valid` modulo N to make the tile boundary and the swap flag. When `in_valid` is low the counter returns to zero. Data on the ports is ignored |
-| `c_dout[N-1:0]` | out | 2 x DIN_WIDTH | Elements of C, one for each PE column. Signed. Zero when data is not ready |
-| `out_valid` | out | 1 | High when the last element of C is ready. Occurs once every M cycles |
+| `in_valid` | in | 1 | **[REVISED 2026-12-04, D25]** Level signal. High from the first B preload row of a burst to the last A row of the burst, with no gap. The array counts the cycles of `in_valid` modulo N to make the load and swap strobes. Low for at least one cycle between two bursts. Data on the other ports in the other cycles is ignored |
+| `c_dout[N-1:0]` | out | ACC_WIDTH | **[REVISED 2026-12-04, D26]** Exact result of column c. Signed. Not saturated. Zero in every cycle that has no valid C element |
+| `out_valid` | out | 1 | **[REVISED 2026-12-04]** High in the cycle of C[N-1][N-1] of each tile pass |
 
-**RA-IF-01 [REVISED 2026-12-03, D15, D19]:** The module must have the ports in the table above. The names must be the same. No tile-flag port is added (D19). `c_din` and the loop-back output `c_dout` are ACC_WIDTH wide (D15). The final result that goes to the user is saturated to 2 x DIN_WIDTH (RA-FN-04). The array has no `tile_done` output (D20). `sub_sys` uses `out_valid`.
+**RA-IF-01 [REVISED 2026-12-04, D15, D19, D25, D26]:** The module must have the ports in the table above. The names must be the same. Parameters: `DIN_WIDTH`, `N`, `M_MAX`, and `ACC_WIDTH` = 2 x DIN_WIDTH + clog2(`M_MAX`) + 1 (do not override). No tile-flag port and no `tile_done` port (D19, D20). `c_din` and `c_dout` are ACC_WIDTH wide. The array does not saturate (D26): the `sub_sys` output stage saturates the final tile (RA-FN-04).
 **RA-IF-02:** The code must use `module` and `parameter`. (The assignment text has typing errors.)
 **RA-IF-03:** The module must use `N` and `DIN_WIDTH` everywhere. It must not use a fixed number like 4 or 8.
 **RA-IF-04:** `c_dout` is declared `[N-1:0]`. `a_din`, `b_din` and `c_din` are declared `[0:N-1]`. Element 0 must belong to PE column 0 (or PE row 0) for all of these ports. The designer must not reverse the order by mistake.
@@ -148,15 +148,15 @@ flowchart TB
 C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 ```
 
-**RA-FN-02 [REVISED 2026-12-03]:** For K tile t (t = 0 .. ceil(M/N) - 1), PE(r,c) holds B[t*N + r][c]. At compute time step i of the tile, `a_din[r]` carries A[i][t*N + r]. Elements with an index of M or more are zero (zero-pad of the last tile, D2). The tile of B enters through `b_din` during the compute of the previous tile. The bottom row of the tile (row N - 1) must enter first, then row N - 2, up to row 0, one row for each cycle. Column c enters c cycles later than column 0 (source: assignment Figure 5 and Figure 6, where b21 enters before b11 and b22 enters one cycle after b21). Each row shifts down one PE for each cycle until it reaches its PE.
+**RA-FN-02 [REVISED 2026-12-04]:** For K tile t (t = 0 .. ceil(M/N) - 1), PE(r,c) holds B[t*N + r][c]. At compute time step i of the tile, `a_din[r]` carries A[i][t*N + r]. Elements with an index of M or more are zero (zero-pad of the last tile, D2). The B tile enters through `b_din` while the previous tile computes (the first tile: in the N cycles after `in_valid` rises, D25). The bottom row of the tile (row N - 1) enters first, then row N - 2, up to row 0, one row for each cycle. Column c is delayed by c cycles (source: assignment Figure 5 and Figure 6). RA-AR-01 gives the exact cycle of each element. A PE column captures its B rows with the load strobe (RA-PE-12): all PEs of a column capture in the same cycle, each its own row.
 **RA-FN-03:** All elements are signed two's-complement numbers.
-**RA-FN-04 [DECIDED]:** Each C element at the output has 2 x DIN_WIDTH bits. The sum inside the array must be exact (guard bits, see RA-PE-02). If the exact sum is outside the signed range of 2 x DIN_WIDTH bits, the output must saturate to the nearest limit. Wrap must not occur.
+**RA-FN-04 [DECIDED] [REVISED 2026-12-04, D26]:** Each C element that reaches the user has 2 x DIN_WIDTH bits. The sum inside the array is exact (ACC_WIDTH, RA-PE-02) and `c_dout` is exact. The array does not know which tile is the final tile of a pair (D19, D20), so the array does not saturate. The `sub_sys` output stage saturates the final tile to the signed range of 2 x DIN_WIDTH bits. Wrap must not occur.
 
 ### 5.2 Input timing
 
 **RA-FN-10:** The module expects skewed inputs. Row r of A and column c of B arrive later than row 0 and column 0 by r cycles and c cycles. The module does not skew the inputs (the data alignment unit does).
 **RA-FN-11:** **[DEFERRED]** Which skew rule the module expects. Figure 6 of the assignment shows one cycle of delay for each row and each column.
-**RA-FN-12 [REVISED 2026-12-03, D19]:** The array must make the tile boundary from `in_valid`: a counter counts the cycles in which `in_valid` is high, modulo N. The boundary is the cycle in which the first A row of a new tile is at PE(0,0). The counter must free-run while `in_valid` stays high (tiles of one pair and of back-to-back pairs). It must return to zero when `in_valid` is low. **[REVISED 2026-12-03, D21]** `in_valid` rises in the cycle of the first A row of the first tile. That cycle is counter value 0 and is the first swap. The B preload of the first tile is done in the N cycles before this rise, while `in_valid` is low (source: legacy testbenches, `in_valid` rises at cycle 2 with 'Start shift data in', the weights start at cycle 0; assignment slides, preload cycles 0 to 2). The preload path is not gated by `in_valid`: B rows shift down in every cycle, so a weight of 0 loads like any other value. **[DEFERRED]** Confirm the exact swap cycle in simulation (M2). A gap of `in_valid` inside a pair is not allowed (the pipeline has no stall).
+**RA-FN-12 [REVISED 2026-12-04, D25 (replaces D21)]:** The array must make the load and swap strobes from `in_valid`. `in_valid` rises in the cycle T of the first B preload row. A counter counts the cycles in which `in_valid` is high, modulo N, from T (value 0). The load strobe is high in the cycle with the counter at N - 1 (cycle T + N - 1, and every N cycles after). The swap strobe is high in the cycle with the counter at 0 after the first N cycles (cycle T + N, the first A row, and every N cycles after). The counter returns to 0 when `in_valid` is low. A gap of `in_valid` inside a burst is not allowed (the pipeline has no stall). Between two bursts `in_valid` must be low for at least one cycle. The strobes can be made one cycle early from registers. Only the ports are checked (RA-AR-01).
 **RA-FN-13 [REVISED 2026-12-03]:** The array works on one N x N tile for each pass. `sub_sys` makes ceil(M/N) passes for one matrix pair. The array must not need M as a port. A pair of tiles can follow with no idle cycle.
 **RA-FN-14 [REVISED 2026-12-03, D14]:** M of 1 or more is supported (REQ-M-04). The array sees only tiles. The zero-pad of the last tile is done by `sub_sys` (RD-DAT-04), so the array has no limit on M.
 
@@ -165,7 +165,7 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 **RA-FN-20:** The result of one matrix pair must leave through the bottom of the columns. Each column must give N elements, one for each cycle.
 **RA-FN-21:** Column c must start one cycle after column c - 1. (Figure 6: the diagonal pattern.)
 **RA-FN-22:** `c_dout` must be zero in each cycle when there is no valid C element.
-**RA-FN-23:** `out_valid` must be high for one cycle. It must be high in the cycle of the last C element of the matrix pair (the element in column N - 1 that leaves last).
+**RA-FN-23 [REVISED 2026-12-04]:** `out_valid` must be high for one cycle for each tile pass. It must be high in the cycle of the last C element of the tile pass (C[N-1][N-1], the element in column N - 1 that leaves last).
 **RA-FN-24:** **[DEFERRED]** The order of the N elements in one column (top row first, or bottom row first). The order of Figure 6 depends on the subscript rule, so confirm it.
 
 ### 5.4 c_din
@@ -180,10 +180,18 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 **[REVISED 2026-12-03]** Section 6 follows D1 and D4. RA-PE-05 and RA-PE-07 are replaced. The numbers stay the same.
 
 **RA-PE-01:** Each PE must multiply two signed DIN_WIDTH values. The product has 2 x DIN_WIDTH bits.
-**RA-PE-02:** Each PE must add the product to the partial sum from the PE above in a signal of ACC_WIDTH bits. ACC_WIDTH = 2 x DIN_WIDTH + clog2(`M_MAX`) + 1. The sum must be exact inside the array. Saturation to 2 x DIN_WIDTH bits must be done before the value of the final tile leaves the array (RA-FN-04). **[OPEN O3]** The width of the loop-back path.
+**RA-PE-02:** Each PE must add the product to the partial sum from the PE above in a signal of ACC_WIDTH bits. ACC_WIDTH = 2 x DIN_WIDTH + clog2(`M_MAX`) + 1. The sum must be exact inside the array. The PE does not saturate. The `sub_sys` output stage saturates the final tile (RA-FN-04, D26).
 **RA-PE-03:** Each PE must pass `a` to the right with a delay of one cycle. Each PE must pass the B preload value to the bottom with a delay of one cycle.
 **RA-PE-04:** Each PE must pass the tile flag with the same delay as the A data.
-**RA-PE-05 [REVISED 2026-12-03] (double-buffered B):** Each PE must have two B registers. In each tile pass, one register (active) gives the B value for the multiply. The other register (inactive) receives the B value of the next tile. When the tile flag arrives at the PE, the two registers exchange the roles in the same cycle. The exchange must not stop the multiply and must not need an idle cycle.
+**RA-PE-05 [REVISED 2026-12-04, D24] (double-buffered B):** Each PE must have an inactive weight register and an active weight register (a double buffer), and a forward stage for the B preload value. The inactive register loads the B preload value when the load strobe is high. The active register gives the weight for the multiply. When the swap strobe is high, the multiply uses the inactive register in the same cycle and the active register takes it. The swap must not stop the multiply and must not need an idle cycle.
+**RA-PE-10 [REVISED 2026-12-04, D24] (reference implementation, `src/pe.sv`. Other implementations are allowed if they follow RA-PE-12):** Three registers: `b_q_o` (forward stage, loads `b_i` in every cycle), `b_inact_q` (loads `b_i` only when `ld_i` is high) and `b_act_q` (active). In the swap cycle the multiplier uses `b_inact_q`. **Why a load strobe:** all PEs of a column see their B row in the same cycle (the rows shift down together), but A reaches the lower rows later (diagonal skew), so each PE swaps at a different cycle (T + N + p*N + r + c). The inactive register keeps the row between its load and its swap. The first PE version (M1, PRD D22: no load strobe, the forward stage was the inactive register) gives wrong results in an array: a cycle-accurate model gave 4 of 12 correct results at N = 2 and 0 of 48 at N = 4. With the strobe the model gave 100 % for N = 2, 3 and 4. The load strobe of PE(r,c) is high in cycle T + N - 1 + p*N + c (the same cycle for all rows).
+**RA-PE-11 [REVISED 2026-12-04, D24] (PE interface):** Parameters `DIN_WIDTH`, `ACC_WIDTH`. Inputs `clk`, `rst_n`, `ld_i`, `swap_i`, `a_i`, `b_i` (signed DIN_WIDTH), `c_i` (signed ACC_WIDTH). Outputs `ld_q_o`, `swap_q_o`, `a_q_o`, `b_q_o`, `c_q_o`, all registered (latency 1 cycle). `c_q_o = c_i + a_i x weight`. The PE has no valid input and no saturation.
+**RA-PE-12 [REVISED 2026-12-04, D24] (PE cycle-accurate contract):** The PE testbench `tb/pe/pe_tb.sv` checks this contract. Any implementation that follows it passes the testbench. The PE has three B registers: the forward stage (`b_q_o`), the inactive register I and the active register W. At each rising edge of `clk` with `rst_n` high:
+1. `a_q_o`, `b_q_o`, `swap_q_o` and `ld_q_o` take `a_i`, `b_i`, `swap_i` and `ld_i`.
+2. The weight W of this cycle is defined as follows. If `swap_i` is high, W is the value of I in this cycle (before the edge). If `swap_i` is low, W is the weight of the previous cycle.
+3. `c_q_o` takes `c_i + a_i x W`. The result is exact and signed. The PE does not saturate.
+4. If `ld_i` is high, I takes `b_i`. If `ld_i` and `swap_i` are both high, step 2 uses the old value of I.
+With `rst_n` low, the reset acts at once, with no clock edge. All outputs are 0. I is 0. W is 0. A weight of 0 must load like any other weight. The PE has no valid input.
 **RA-PE-06:** The PE must not need an idle cycle between two tiles or between two matrix pairs.
 **RA-PE-07 [REVISED 2026-12-03]:** The preload of the next tile must not change the active B register. A new B value must not overwrite an active value before the tile flag arrives.
 **RA-PE-08 [DECIDED]:** The multiplier must have no pipeline stage. The multiply and the add must be done in one cycle.
@@ -191,9 +199,9 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 
 ## 7. Control Flag Propagation
 
-**RA-CT-01 [REVISED 2026-12-03, D19]:** The swap flag made by the counter (RA-FN-12) must reach PE(r,c) at the same time as the first A element of the new tile for that PE (the cycle in which the B registers exchange roles). The delay from the flag at PE(0,0) is r + c cycles (for skew of one cycle). **[DEFERRED]** The exact cycle. Check in simulation (M2).
+**RA-CT-01 [REVISED 2026-12-04, D25]:** The swap strobe of PE(r,c) is high in cycle T + N + p*N + r + c (the first A element of tile pass p at this PE). The load strobe of PE(r,c) is high in cycle T + N - 1 + p*N + c (the same cycle for all rows). Both strobes pass through registers (RA-PE-04, RA-CT-02).
 **RA-CT-02:** The flag must go through the PE registers (see RA-PE-04). The design must not use one long combinational path from `in_valid` to all PEs.
-**RA-CT-03:** `out_valid` must be generated from the flag of the bottom-right PE, with a delay that the output pattern needs (RA-FN-23).
+**RA-CT-03 [REVISED 2026-12-04]:** `out_valid` must be high in cycle T + 4N - 2 + p*N. The valid window of column c (`c_dout` not forced to zero) is the cycles T + 2N + c to T + 2N + c + P*N - 1 for a burst of P tile passes.
 
 ```
  Flag timing for N = 3 (relative cycle after in_valid at PE 0,0):
@@ -220,11 +228,27 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
                                        (cycle 6)      (cycle 8 = 6 + M)
 ```
 
-**RA-TM-01:** For N = 2 and M = 2, the first `out_valid` must come at cycle 6. The second must come at cycle 8. Cycle 0 is the first cycle with data on the inputs.
+**RA-TM-01 [REVISED 2026-12-04]:** For N = 2 and a burst of two tile passes with T = 0 (cycle 0 = the cycle `in_valid` rises with the first B preload row), the first `out_valid` comes at cycle 6 and the second at cycle 8. This matches Figure 6 of the assignment.
 **RA-TM-02 [REVISED 2026-12-03]:** In a continuous stream, the distance between two tile passes must be N cycles. The distance between two matrix pairs must be ceil(M/N) x N cycles (D2). For M = N this is M cycles, as before. `out_valid` is high for the last C element of each tile pass (the array does not know the pair end, D19). `sub_sys` decides which tile pass is the final one of a pair.
-**RA-TM-03 [REVISED 2026-12-03]:** The element in row r and column c of tile pass p must leave at cycle T0 + p x N + r + c. Cycle 0 is the cycle when A[0][0] of tile pass 0 enters row 0. T0 = N (derived from the assignment figures, 2026-12-03: A[r][k] reaches PE(k,c) at cycle r + k + c, each PE has one output register, so the bottom PE (k = N - 1) gives the result at r + c + N). For N = 2, this gives C11 at cycle 2, C21 and C12 at cycle 3, C22 at cycle 4, and in Figure 6 the second matrix starts N cycles after the first. **[DEFERRED]** Hand-checked for N = 2 only. Confirm by simulation for N = 3, 4 and 8 (M2).
+**RA-TM-03 [REVISED 2026-12-04]:** The element C[i][c] of tile pass p leaves at cycle T + 2N + p*N + i + c. This is N cycles after the first A row. `tb/systolic_array/sa_tb.sv` checks this in simulation for N = 2, 3, 4 and 8 (RA-AR-01). The testbench and the reference array come with milestone M2.
 **RA-TM-04:** The designer must measure T0 and the latency from `in_valid` to `out_valid` for N = 2, 3, 4 and 8, and for M = N, N + 1, 16 and 256 (M must be N or more). The design report must give the formula.
 **RA-TM-05 [REVISED 2026-12-03, D14]:** M of 1 or more is supported. Old rule (M of N or more): one output column needs N cycles for one matrix pair, and a new pair arrived every M cycles. With tiles, each pass takes N cycles and the zero-pad fills the last tile, so M less than N no longer makes two outputs conflict in one column. The old rule is removed.
+
+### 8.1b Cycle-accurate contract of the array (RA-AR-01)
+
+**RA-AR-01 [NEW 2026-12-04, D25, D26]:** `tb/systolic_array/sa_tb.sv` (added with milestone M2) checks this contract. Any implementation that follows it passes the testbench. T is the first cycle of a burst (`in_valid` rises). A burst has P tile passes. In the formulas, p = 0 .. P - 1 and i, k, c = 0 .. N - 1.
+
+| Signal | Cycle | Content |
+|---|---|---|
+| `in_valid` | T .. T + N + P x N - 1 | High. Low in all other cycles of the test, and low for at least one cycle between bursts |
+| `b_din[c]` | T + p x N + (N - 1 - k) + c | B_p[k][c] |
+| `a_din[k]` | T + N + p x N + i + k | A_p[i][k] |
+| `c_din[c]` | T + N + p x N + i + c | X_p[i][c], added to the sum |
+| `c_dout[c]` | T + 2N + p x N + i + c | X_p[i][c] + sum over k of A_p[i][k] x B_p[k][c], exact |
+| `out_valid` | T + 4N - 2 + p x N | 1 |
+
+In every other cycle `c_dout[c]` = 0 and `out_valid` = 0. The data on `a_din`, `b_din` and `c_din` in the cycles that the table does not list is ignored (the testbench drives random values). With `rst_n` low the reset acts at once: `c_dout` and `out_valid` are 0, and a burst in flight is lost. The first burst after the reset must work.
+
 
 ### 8.2 Back-to-back operation
 
@@ -450,6 +474,9 @@ flowchart TB
 | 10 | M above N (D2) | K tiling, last tile zero-padded. One pair every ceil(M/N) x N cycles | RA-FN-02, RA-TM-02 |
 | 11 | B swap (D4) | Internal, from a tile flag. No `propagate` port, no weight reuse | RA-PE-05, RA-CT-01 |
 | 12 | Tile sum (D5) | `c_din` loop-back or `out_acc`, selected by `LOOPBACK_EN` in `sub_sys` | RA-FN-31 |
+| 13 | PE load strobe (D24) | PE has `ld_i`/`ld_q_o`. Inactive register loads on `ld_i`. Replaces D22 | RA-PE-05, 10..12 |
+| 14 | `in_valid` (D25) | Rises with the first B preload row. Replaces D21 | RA-FN-12, RA-CT-01 |
+| 15 | Saturation (D26) | The array does not saturate. `sub_sys` saturates the final tile | RA-FN-04, RA-IF-01 |
 
 ### 18.2 Deferred (check after the initial RTL or testbench is read)
 
@@ -472,6 +499,8 @@ None. O1, O2, O3 and O8 are closed (D14, D15, D19, D20 in `../PRD.md`). The item
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (b) | **M2.** PE v2 with load strobe (D24, replaces D22): RA-PE-05, 10, 11, 12. `in_valid` rises with the first B preload row (D25, replaces D21): RA-FN-12, RA-CT-01, RA-TM-01, RA-TM-03. The array is exact and does not saturate (D26): RA-IF-01, RA-FN-04, RA-PE-02, port table. New RA-AR-01 (array cycle-accurate contract). Reason: model showed the M1 PE fails in an array (RA-PE-10) |
+| 2026-12-04 | Added RA-PE-12 (PE cycle-accurate contract) and marked RA-PE-10 as the reference implementation (`src/pe.sv`), D23 |
 | 2026-12-03 (d) | O8 closed (D20: no `tile_done`, `sub_sys` counts `out_valid` pulses). RA-FN-12 first `in_valid` cycle decided from the legacy RTL (D21). Revised: RA-IF-01, RA-FN-12, 18.3 |
 | 2026-12-03 (c) | O1 decided: option 2 (D19). `in_valid` stays a level, the array counts N valid cycles. Revised: Section 1 table, 3.3 note, `in_valid` row, RA-IF-01, RA-FN-12, RA-CT-01, RA-TM-02, 11.1 table, VA-TM-02, 18.3. Added VA-AS-06 (no gap inside a pair) and VA-AS-07 (swap flag every N-th valid cycle) in Section 14. New open item O8 |
 | 2026-12-03 (b) | Assignment analysis (`../ref/tetramem_systolic_array_assignment.pdf`, pages 3 to 11): RA-FN-02 and `b_din` (bottom row first, column skew), RA-TM-03 (T0 = N), RA-FN-33 (loop-back needs no delay buffer). See PRD Section 8 |

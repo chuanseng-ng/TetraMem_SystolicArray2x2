@@ -1,4 +1,4 @@
-# tb/ - new-design testbenches (empty until milestone M1)
+# tb/ - new-design testbenches (M1 done: `pe/pe_tb.sv`)
 
 Verification requirements: `VR-*` in `../doc/spec/sub_sys_spec_requirements.md` (sec 11) and
 `VA-*` in `../doc/spec/systolic_array_rtl_and_verification_requirement.md` (Part B).
@@ -16,4 +16,5 @@ tb/sub_sys/       sub-system testbench    (VR-*)              M5-M6
 
 Every testbench must self-check against a signed reference model with saturation
 (REQ-ARITH-02) and print `PASS`/`FAIL`. Packing/skew rules live in one function each (VA-ENV-01, REQ-DAT note).
-Run with `make -C ../sim SIM=vcs|xrun` once the `TARGET` is added to `sim/Makefile`.
+Run: `make -C sim SIM=vcs TARGET=pe` (or `SIM=xrun`). This tests `src/` (reference RTL). Add `IMPL=rtl` to test your own RTL in `rtl/` with the same testbench.
+`tb/pe/pe_tb.sv`: directed tests with hand-computed values, a model-based checker (independent of the RTL structure) and 20000 random cycles with random asynchronous resets, for DIN_WIDTH/ACC_WIDTH = 4/9, 8/24 and 16/40.

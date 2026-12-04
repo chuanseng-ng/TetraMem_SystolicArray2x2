@@ -200,7 +200,7 @@ Each element is a signed number.
 **REQ-ARITH-01 [DECIDED]:** The DUT must try to prevent a wrap of the sum. It must keep the sum exact inside with extra (guard) bits.
 **REQ-ARITH-02 [DECIDED]:** If the exact sum is outside the range of a signed number of 2 x DIN_WIDTH bits, the DUT must saturate. The output is then the nearest limit (-32768 or +32767 for 16 bits).
 
-**Note:** Guard bits alone cannot prevent overflow at the output. The output element has only 2 x DIN_WIDTH bits. One product can be 16384 at most. A sum of 128 or more such products does not fit in 16 bits. Saturation is the way to prevent a wrap.
+**Note:** Guard bits alone cannot prevent overflow at the output. The output element has only 2 x DIN_WIDTH bits. One product can be 16384 at most. Two such products give 32768. This is more than +32767, the largest signed 16-bit value. **[REVISED 2026-12-04]** (The earlier text said 128 products. That was wrong.) Saturation is the way to prevent a wrap.
 
 ---
 
@@ -558,5 +558,6 @@ sequenceDiagram
 
 | Date | Change |
 |---|---|
+| 2026-12-04 | Corrected the note in 6.3: two products of 16384 already do not fit in 16 bits (the text said 128 products) |
 | 2026-12-03 | Weight-stationary revision (D1 to D5 in `../PRD.md`). Revised: tag legend, REQ-THR-01, REQ-THR-02, REQ-M-04, 10.1, VR-21, 12.1 (rows 11 to 14), 12.2, 12.3, 12.4. Not revised (still valid): packing and data rules, FIFO rules, VR-01 to VR-20 (read VR-03 to VR-05 with O2), clock ratios, reset sequence |
 

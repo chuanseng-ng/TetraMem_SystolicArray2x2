@@ -1,17 +1,38 @@
-# rtl/ - new design (empty until milestone M1)
+# rtl/ - your RTL
 
-Parameterised weight-stationary `sub_sys`. Requirements: `../doc/spec/`. Plan: `../doc/PRD.md`.
-Filelist: `../etc/rtl.f` (add each file there, leaf modules first).
+This directory is for your own implementation of the design. It holds one shell for each stage.
+A shell has the final ports. The outputs are tied to 0, so the testbench compiles and fails until you write the body.
+The AI reference implementation is in `../src/` (PRD D23). Do not read it first if you want a blind attempt.
 
-Planned modules (names can change. Record changes in the PRD decision log):
+| Shell | Stage | Filelist | Test command | Contract |
+|---|---|---|---|---|
+| `pe.sv` | M1, PE (v2, PRD D24) | `../etc/rtl_pe.f` | `make -C sim SIM=vcs TARGET=pe IMPL=rtl` | RA-PE-11 (ports), RA-PE-12 (behaviour) |
 
-| Module | Milestone | Role |
-|---|---|---|
-| `pe` | M1 | MAC PE with double-buffered B (swap by internal tile flag) |
-| `systolic_array` | M2 | N x N WS mesh, `c_din` port, `in_valid`/`out_valid` |
-| `out_acc` | M3 | Tile accumulator used when `LOOPBACK_EN=0` |
-| `async_fifo`, `rst_sync` | M4 | Dual-clock FIFO (Gray pointers), reset synchroniser |
-| `sa_controller`, `data_align`, `out_deskew` | M5 | Launch/credit control, A/B skew + K-tile zero-pad, output de-skew |
-| `sub_sys` | M5 | Top. Parameters `DIN_WIDTH`, `N`, `BUS_WIDTH`, `IN_FIFO_DEPTH`, `OUT_FIFO_DEPTH`, `MAX_INFLIGHT`, `LOOPBACK_EN` |
+Rules for a fair comparison:
+- The testbench is the same for both implementations: `tb/pe/pe_tb.sv`. Do not change it for your RTL.
+- Add new files to the filelist of the stage (leaf modules first).
+- The module names, parameters and ports must match the spec.
+- `SIM=xrun` also works.
 
-Rules: see `../AGENTS.md` section "RTL conventions".
+## PE contract (M1, v2)
+
+Source: `../doc/spec/systolic_array_rtl_and_verification_requirement.md`, RA-PE-05, RA-PE-11, RA-PE-12.
+
+```
+module pe #(parameter int unsigned DIN_WIDTH = 8, parameter int unsigned ACC_WIDTH = 24) (
+  input  wire                         clk, rst_n,      // rst_n: async assert, active low
+  input  wire                         ld_i, swap_i,
+  input  wire signed [DIN_WIDTH-1:0]  a_i, b_i,
+  input  wire signed [ACC_WIDTH-1:0]  c_i,
+  output logic                        ld_q_o, swap_q_o,
+  output logic signed [DIN_WIDTH-1:0] a_q_o, b_q_o,
+  output logic signed [ACC_WIDTH-1:0] c_q_o
+);
+```
+
+Behaviour: `a_q_o`, `b_q_o`, `swap_q_o`, `ld_q_o` are the inputs one cycle later.
+The inactive register I takes `b_i` when `ld_i` is high.
+The weight W is the old value of I when `swap_i` is high, and stays the same otherwise.
+`c_q_o` is `c_i + a_i x W` one cycle later. Reset clears everything, including I and W, at once.
+
+Style and quality rules: `../AGENTS.md`, section "RTL conventions".

@@ -277,7 +277,7 @@ flowchart TB
 **RD-PE-01 [REVISED]:** Each PE must multiply two signed DIN_WIDTH values (A and the active B) and add the product to the partial sum from the PE above.
 **RD-PE-02 [REVISED]:** The product has 2 x DIN_WIDTH bits. The partial sum has ACC_WIDTH bits (RD-PE-03). The array output of the final tile has 2 x DIN_WIDTH bits.
 **RD-PE-03 [DECIDED]:** ACC_WIDTH = 2 x DIN_WIDTH + clog2(M_MAX) + 1. The sum must be exact inside the array. The output must saturate to the signed range of 2 x DIN_WIDTH bits for the final tile. Wrap must not occur.
-**RD-PE-04 [REVISED]:** Each PE must have two B registers (double buffer). The tile flag exchanges them in one cycle with no extra cycle between tiles or pairs. The preload of the next tile must not change the active register.
+**RD-PE-04 [REVISED 2026-12-04, D24]:** Each PE must have an inactive and an active weight register (double buffer) and a forward stage for B. The load strobe loads the inactive register. The swap strobe makes the multiply use it, with no extra cycle between tiles or pairs. The preload of the next tile must not change the active register. Details: RA-PE-05 and RA-PE-12 of the array document.
 **RD-PE-05:** The PE must pass `a` to the PE on the right and the B preload value to the PE below, each with a delay of one cycle.
 
 ```
@@ -387,6 +387,7 @@ Reason: the array has no stall. The result must have a place to go.
 **RD-OUT-04:** The result window is N consecutive cycles. It ends with `out_valid`. **[DEFERRED]** Check the window against the array module in simulation.
 **RD-OUT-05:** The capture logic must not write any word outside the result window.
 **RD-OUT-06:** The capture logic must not drop a word. The credit rule in RD-CTL-06 gives a free place for each word.
+**RD-OUT-07 [NEW 2026-12-04, D26]:** The output stage must saturate the final tile. The array gives the exact sum in ACC_WIDTH bits (`c_dout`). Before the words go to the output FIFO, the output stage must saturate each element to the signed range of 2 x DIN_WIDTH bits. It must not saturate the tiles that go back to `c_din` (loop-back) or into `out_acc`. The output stage finds the final tile by counting the `out_valid` pulses (RD-CTL-04).
 
 ```
  Example, N = 2, M = 2 (from Figure 6, cycle numbers from the figure):

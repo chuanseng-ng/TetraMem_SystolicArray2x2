@@ -5,6 +5,41 @@ A parameterised weight-stationary systolic matrix-multiply sub-system (`sub_sys`
 
 Status: M0 (restructure) merged. M1 (PE with double-buffered B) done on branch `m1/pe-double-buffer`. See `doc/PRD.md` for the plan.
 
+## Block diagram
+
+```mermaid
+flowchart LR
+  subgraph SYS["sys_clk domain"]
+    din["din / wr_fifo"] --> INF
+    OUTF --> dout["dout / rd_fifo"]
+  end
+  subgraph SR["sr_clk domain"]
+    INF["async_fifo (in)"] --> CTL["sa_controller"]
+    CTL -->|"rd_en, pad, lane, first, lastt"| INF
+    INF -->|"word"| AL["data_align"]
+    AL -->|"a_dout, b_dout, in_valid, tile strobes"| CORE
+    subgraph CORE["sa_core"]
+      ARR["systolic_array<br/>N x N PE, double-buffered B"] --> DS["out_deskew"] --> ACC["out_acc / loop-back<br/>(LOOPBACK_EN)"] --> SAT["sat_out"]
+    end
+    SAT -->|"C rows"| OUTF["async_fifo (out)"]
+    OUTF -. "wr_free (credits)" .-> CTL
+    CORE -. "pair_done" .-> CTL
+  end
+  M["M_minus_one"] -->|"2-flop sync"| CTL
+  RST["rst_n"] --> RS1["rst_sync (sys)"]
+  RST --> RS2["rst_sync (sr)"]
+```
+
+ASCII view:
+
+```
+ sys_clk                     |                  sr_clk
+ din,wr_fifo -> [in FIFO] ---+--> sa_controller --(tags)--> data_align -> [ sa_core:
+                                  ^  credits                     array -> deskew -> acc -> sat ]
+ dout,rd_fifo <- [out FIFO] <-+------------------------------------------------ C rows
+ rst_n -> rst_sync per domain.  M_minus_one -> 2-flop sync into sr_clk.
+```
+
 ## Where to look
 
 | Need | File |

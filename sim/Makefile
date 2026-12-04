@@ -6,11 +6,14 @@
 #   make -C sim clean
 #
 # TARGET=legacy: the 2x2 reference design.
-# TARGET=pe: PE unit test (tb/pe/pe_tb.sv). TARGET=sa: array test (tb/systolic_array/sa_tb.sv).
-# IMPL selects the RTL under test for TARGET=pe and TARGET=sa. The testbench is the same for both:
+# Self-checking targets (TB: tb/<dir>/<target>_tb.sv, top <target>_tb):
+#   pe    PE (tb/pe)                      sa    systolic array (tb/systolic_array)
+#   ds    out_deskew (tb/out_deskew)      sat   sat_out (tb/sat_out)
+#   acc   out_acc (tb/out_acc)            core  sa_core (tb/sa_core)
+# IMPL selects the RTL under test. The testbench is the same for both:
 #   IMPL=src  reference implementation (src/, filelist etc/src_<target>.f). Default.
 #   IMPL=rtl  your implementation      (rtl/, filelist etc/rtl_<target>.f).
-# Example: make -C sim SIM=vcs TARGET=sa IMPL=rtl
+# Example: make -C sim SIM=vcs TARGET=core IMPL=rtl
 # Self-checking targets (not legacy) must print TB_RESULT: PASS, or make fails.
 # Output goes to sim/work/<target>_tb<TB>/.
 
@@ -25,23 +28,29 @@ ifeq ($(TARGET),legacy)
   TB_SV   := $(DIR)/tb/testbench_$(TB).sv
   TOP     := SystolicArray2x2_tb
   SRC_DIR := $(DIR)
-else ifneq ($(filter $(TARGET),pe sa),)
+else ifneq ($(filter $(TARGET),pe sa ds sat acc core),)
   ifeq ($(filter $(IMPL),src rtl),)
     $(error IMPL=$(IMPL) is not supported. Use IMPL=src or IMPL=rtl)
   endif
+  TBDIR_pe   := pe
+  TBDIR_sa   := systolic_array
+  TBDIR_ds   := out_deskew
+  TBDIR_sat  := sat_out
+  TBDIR_acc  := out_acc
+  TBDIR_core := sa_core
   DIR     := $(ROOT)
   RTL_F   := $(DIR)/etc/$(IMPL)_$(TARGET).f
   ifeq ($(strip $(shell grep -vE '^[[:space:]]*(//|$$)' $(RTL_F) 2>/dev/null)),)
     $(error $(RTL_F) lists no files. Add your files there, or use IMPL=src)
   endif
-  TB_SV   := $(if $(filter pe,$(TARGET)),$(DIR)/tb/pe/pe_tb.sv,$(DIR)/tb/systolic_array/sa_tb.sv)
+  TB_SV   := $(DIR)/tb/$(TBDIR_$(TARGET))/$(TARGET)_tb.sv
   TOP     := $(TARGET)_tb
   SRC_DIR := $(DIR)
 else
-  $(error TARGET=$(TARGET) is not supported. Use TARGET=legacy, pe or sa)
+  $(error TARGET=$(TARGET) is not supported. Use TARGET=legacy, pe, sa, ds, sat, acc or core)
 endif
 
-WORK := $(CURDIR)/work/$(TARGET)$(if $(filter pe sa,$(TARGET)),_$(IMPL))_tb$(TB)
+WORK := $(CURDIR)/work/$(TARGET)$(if $(filter pe sa ds sat acc core,$(TARGET)),_$(IMPL))_tb$(TB)
 TS   := 1ns/1ns
 
 .DEFAULT_GOAL := run

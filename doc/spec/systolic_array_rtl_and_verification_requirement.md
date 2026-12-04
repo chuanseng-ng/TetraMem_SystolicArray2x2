@@ -230,13 +230,13 @@ With `rst_n` low, the reset acts at once, with no clock edge. All outputs are 0.
 
 **RA-TM-01 [REVISED 2026-12-04]:** For N = 2 and a burst of two tile passes with T = 0 (cycle 0 = the cycle `in_valid` rises with the first B preload row), the first `out_valid` comes at cycle 6 and the second at cycle 8. This matches Figure 6 of the assignment.
 **RA-TM-02 [REVISED 2026-12-03]:** In a continuous stream, the distance between two tile passes must be N cycles. The distance between two matrix pairs must be ceil(M/N) x N cycles (D2). For M = N this is M cycles, as before. `out_valid` is high for the last C element of each tile pass (the array does not know the pair end, D19). `sub_sys` decides which tile pass is the final one of a pair.
-**RA-TM-03 [REVISED 2026-12-04]:** The element C[i][c] of tile pass p leaves at cycle T + 2N + p*N + i + c. This is N cycles after the first A row. `tb/systolic_array/sa_tb.sv` checks this in simulation for N = 2, 3, 4 and 8 (RA-AR-01). The testbench and the reference array come with milestone M2.
+**RA-TM-03 [REVISED 2026-12-04]:** The element C[i][c] of tile pass p leaves at cycle T + 2N + p*N + i + c. This is N cycles after the first A row. `tb/systolic_array/sa_tb.sv` checks this in simulation for N = 2, 3, 4 and 8 (RA-AR-01).
 **RA-TM-04:** The designer must measure T0 and the latency from `in_valid` to `out_valid` for N = 2, 3, 4 and 8, and for M = N, N + 1, 16 and 256 (M must be N or more). The design report must give the formula.
 **RA-TM-05 [REVISED 2026-12-03, D14]:** M of 1 or more is supported. Old rule (M of N or more): one output column needs N cycles for one matrix pair, and a new pair arrived every M cycles. With tiles, each pass takes N cycles and the zero-pad fills the last tile, so M less than N no longer makes two outputs conflict in one column. The old rule is removed.
 
 ### 8.1b Cycle-accurate contract of the array (RA-AR-01)
 
-**RA-AR-01 [NEW 2026-12-04, D25, D26]:** `tb/systolic_array/sa_tb.sv` (added with milestone M2) checks this contract. Any implementation that follows it passes the testbench. T is the first cycle of a burst (`in_valid` rises). A burst has P tile passes. In the formulas, p = 0 .. P - 1 and i, k, c = 0 .. N - 1.
+**RA-AR-01 [NEW 2026-12-04, D25, D26]:** `tb/systolic_array/sa_tb.sv` checks this contract. Any implementation that follows it passes the testbench. T is the first cycle of a burst (`in_valid` rises). A burst has P tile passes. In the formulas, p = 0 .. P - 1 and i, k, c = 0 .. N - 1.
 
 | Signal | Cycle | Content |
 |---|---|---|

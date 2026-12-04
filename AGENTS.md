@@ -59,7 +59,7 @@ static/                      SpyGlass flow. LOCAL ONLY (git-ignored: ADI-interna
 make -C sim SIM=vcs  TB=1          # legacy testbench 1..3. SIM is required (vcs or xrun). No default
 make -C sim SIM=xrun TB=2
 make -C sim SIM=vcs TARGET=pe      # PE unit test on src/ (self-checking, fails unless TB_RESULT: PASS)
-make -C sim SIM=vcs TARGET=core    # M3 core test on src/. TARGET = pe, sa, ds, sat, acc, core, fifo or rsync. Add IMPL=rtl for the owner's rtl/
+make -C sim SIM=vcs TARGET=core    # M3 core test on src/. TARGET = pe, sa, ds, sat, acc, core, fifo, rsync or sys. Add IMPL=rtl for the owner's rtl/
 make -C sim lint TB=1              # slang elaboration check (no SIM needed). TARGET=pe also works
 make -C sim clean
 make -C static lint                # SpyGlass lint. Also: cdc, rdc, adivcg. Local only. Prints the Total line. make exits 0 even on errors

@@ -47,3 +47,31 @@ CLAUDE.md
 
 # Local decks (not part of the repo)
 doc/ppt/
+
+# --- more local-only / ADI-related (added 2026-12-04) ---
+# Verdi environment (copied from an ADI project pattern), implementation flow (M8), tool logs
+verdi/
+verdiLog/
+vdCovLog/
+vcd2fsdbLog/
+*.rc
+novas.conf
+designlist*
+liblist
+toplist*
+impl/
+rs_run
+kit_vars.tcl
+kit
+*.sdc
+*.lef
+*.gds
+*.lib
+*.db
+*.spef
+*.sdf
+*.v.gz
+rtl_abs.f
+sg_shell.log
+spyglass-*/
+*.log

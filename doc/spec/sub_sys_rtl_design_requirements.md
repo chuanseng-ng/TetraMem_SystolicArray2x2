@@ -225,6 +225,20 @@ flowchart TB
 
 **RD-FIFO-26 [DECIDED]:** `dout` must be valid one `sys_clk` cycle after `rd_fifo` (registered read). A read when `out_fifo_empty` is high must have no effect.
 
+### 6.4 Cycle-accurate contracts of milestone M4
+
+**RD-AF-01 [NEW 2026-12-05, D28] (`async_fifo`, checked by `tb/async_fifo/fifo_tb.sv`):** Parameters `WIDTH` and `DEPTH` (a power of two, 4 or more). Write domain: `wr_clk`, `wr_rst_n`, `wr_en_i`, `wr_data_i`, `wr_full_o`, `wr_free_o` (`$clog2(DEPTH)+1` bits). Read domain: `rd_clk`, `rd_rst_n`, `rd_en_i`, `rd_data_o`, `rd_empty_o`, `rd_count_o` (`$clog2(DEPTH)+1` bits). The same module is the input FIFO and the output FIFO.
+1. Write: at a rising edge of `wr_clk` with `wr_rst_n` high, if `wr_en_i` is high and `wr_full_o` is low, `wr_data_i` is stored. If `wr_full_o` is high, the write has no effect (RD-FIFO-07).
+2. Read: at a rising edge of `rd_clk` with `rd_rst_n` high, if `rd_en_i` is high and `rd_empty_o` is low, the oldest word is taken. It is on `rd_data_o` in the next cycle (RD-FIFO-26). `rd_data_o` has any value in the other cycles. If `rd_empty_o` is high, the read has no effect.
+3. The words come out in the order they went in. No word is lost or repeated (RD-FIFO-05).
+4. The flags are never optimistic (RD-FIFO-06): `wr_full_o` low means there is space for one word. `rd_empty_o` low means there is at least one word. They can be late by a few cycles.
+5. `wr_free_o` is never more than the true number of free words (RD-FIFO-23). `rd_count_o` is never more than the true number of stored words (RD-FIFO-14). `wr_free_o` = 0 forces `wr_full_o` high. `rd_count_o` = 0 forces `rd_empty_o` high.
+6. After 8 cycles of each clock with no write and no read, the flags and the counts are exact.
+7. Reset: with `wr_rst_n` low, `wr_full_o` is low and `wr_free_o` = DEPTH at once. With `rd_rst_n` low, `rd_empty_o` is high and `rd_count_o` = 0 at once. Each reset is held for at least one clock edge of its clock. The two resets can release at different times (RD-RST-06). After both are released, the FIFO is empty. The user starts traffic after both are released and some cycles have passed (the testbench waits 6 cycles of each clock).
+8. CDC (RD-FIFO-01..04): only the two Gray-coded pointers cross, each through a 2-flop synchroniser with no logic between the flops. `wr_full_o` is made in the write domain and `rd_empty_o` in the read domain.
+
+**RD-RS-01 [NEW 2026-12-05, D28] (`rst_sync`, checked by `tb/rst_sync/rsync_tb.sv`):** Parameter `STAGES` (2 or more). Ports `clk`, `arst_n_i`, `rst_n_o`. With `arst_n_i` low, `rst_n_o` is low at once. A clock is not necessary (RD-RST-02). With `arst_n_i` high, `rst_n_o` goes high at the STAGES-th rising edge of `clk` after `arst_n_i` went high, and not before (RD-RST-01). `sub_sys` uses one `rst_sync` for each clock domain.
+
 ---
 
 ## 7. Data Format
@@ -510,6 +524,7 @@ flowchart TB
 | 14 | `c_din` in `sub_sys` | **[REVISED 2026-12-03]** Mux selected by parameter `LOOPBACK_EN` (zero or loop-back). Was: tied to zero | RD-SA-06 |
 | 15 | Dataflow (D1) | Weight-stationary, PE with double-buffered B | RD-PE-01..05 |
 | 16 | M above N (D2, D3) | K tiling, zero-pad of the last tile. Input format unchanged, transpose in `data_align` | RD-DAT-04, RD-ALN-01, RD-THR-01 |
+| 18 | M4 blocks (D28) | `async_fifo` (registered read, counts) and `rst_sync`. Contracts RD-AF-01 and RD-RS-01 | RD-AF-01, RD-RS-01 |
 | 17 | B swap (D4) | Internal, from a tile flag. No `propagate` port | RD-PE-04 |
 
 ### 14.2 Known limitations
@@ -542,5 +557,6 @@ flowchart TB
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | **M4.** New contracts RD-AF-01 (`async_fifo`) and RD-RS-01 (`rst_sync`), section 6.4. PRD D28 |
 | 2026-12-03 | Weight-stationary revision (D1 to D5 in `../PRD.md`). Revised: 3.1, 3.2, RD-IF-02, RD-DAT-04 (new), RD-SA-04, RD-SA-06, RD-PE-01..05, RD-CTL-04, RD-CTL-05, RD-CTL-08, RD-THR-01, RD-ALN-01, RD-OUT-03, RD-LAT-04, 14.1, 14.4. Not yet revised: RD-M-01, RD-M-04 (pending O2), RD-FIFO-24 and MAX_INFLIGHT numbers (pending LAT), Section 11 flow chart and Section 13 traceability (still correct at the level of detail given) |
 

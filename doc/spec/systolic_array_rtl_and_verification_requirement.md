@@ -172,7 +172,7 @@ C[r][c] = SUM over k = 0 .. M-1 of ( A[r][k] * B[k][c] )
 
 **RA-FN-30:** When `c_din` is zero, C must be equal to the product sum of RA-FN-01.
 **RA-FN-31 [DECIDED] [REVISED 2026-12-03]:** `c_din` must be added to the sum. The result is C[i][c] = (sum of the products of this tile) + `c_din` for that element. Saturation to 2 x DIN_WIDTH bits is done only for the final tile of a pair (RA-FN-04). `sub_sys` connects `c_din` to zero, or to the loop-back of the partial sums, through a mux selected by the parameter `LOOPBACK_EN` (D5).
-**RA-FN-33 [REVISED 2026-12-03]:** Timing of `c_din` (derived from RA-TM-03, 2026-12-03). The element C[i][j] of tile pass p leaves the bottom of column j at cycle p x N + i + j + N. Tile pass p + 1 starts N cycles later, so A[i] reaches PE(0,j) at cycle (p + 1) x N + i + j. This is the same cycle. Therefore, for tiles that follow each other with a period of N, the loop-back needs **no delay buffer**: the registered output of the bottom of column j connects directly to `c_din[j]`. The first tile pass of a pair must see zero on `c_din`. The `c_din` mux in `sub_sys` selects zero for that pass. The width of the loop-back path and `c_din` is ACC_WIDTH (D15). Only the final tile saturates. **[DEFERRED]** Confirm in simulation (M3), including the case when a pair is delayed by FIFO or credit stalls: the loop-back is valid only when the tiles of one pair are back-to-back (RD-CTL-02). The legacy design (`../../legacy/systolic2x2`) has a Part 2 loop-back, but it is a fixed 2x2 design. It does not answer this for N, M in general.
+**RA-FN-33 [REVISED 2026-12-03]:** Timing of `c_din` (derived from RA-TM-03, 2026-12-03). The element C[i][j] of tile pass p leaves the bottom of column j at cycle p x N + i + j + N. Tile pass p + 1 starts N cycles later, so A[i] reaches PE(0,j) at cycle (p + 1) x N + i + j. This is the same cycle. Therefore, for tiles that follow each other with a period of N, the loop-back needs **no delay buffer**: the registered output of the bottom of column j connects directly to `c_din[j]`. The first tile pass of a pair must see zero on `c_din`. The `c_din` mux in `sub_sys` selects zero for that pass. The width of the loop-back path and `c_din` is ACC_WIDTH (D15). Only the final tile saturates. **[CONFIRMED 2026-12-05]** `tb/sa_core/core_tb.sv` confirms this for N = 2, 3, 4 and 8 with the tile passes back to back. The loop-back is valid only when the tiles of one pair are back to back: a stall inside a pair is not allowed (RD-CTL-02, RD-CTL-03). The legacy design (`../../legacy/systolic2x2`) has a Part 2 loop-back, but it is a fixed 2x2 design. It does not answer this for N, M in general.
 **RA-FN-32:** The default is to drive `c_din` with zero at all times. The module must give a correct result for this case.
 
 ## 6. PE Requirements
@@ -502,7 +502,7 @@ flowchart TB
 | 5 | (closed 2026-12-05: row 0 first) | RA-FN-24 |
 | 6 | (closed 2026-12-05: `out_valid` at T + 4N - 2 + p*N, valid window of column c in RA-CT-03) | RA-FN-23 |
 | 7 | (T0 closed 2026-12-05: C[i][c] at T + 2N + i + c, RA-TM-03. The latency of the whole sub-system is measured at M5) | RA-TM-03, RA-TM-04 |
-| 8 | Timing of `c_din` for each element (confirmed at M3) | RA-FN-33 |
+| 8 | (closed 2026-12-05, M3: no delay buffer, tiles back to back) | RA-FN-33 |
 
 ### 18.3 Open points
 

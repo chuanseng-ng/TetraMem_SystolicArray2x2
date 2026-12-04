@@ -122,7 +122,7 @@ Start of M1 checklist: pick the PE port list (swap flag from the array counter, 
 | O1 | **Closed 2026-12-03 (D19):** option 2. `in_valid` stays a level. The array counts N valid cycles for the tile boundary | - |
 | O8 | **Closed 2026-12-03 (D20):** `sub_sys` counts `out_valid` pulses. No `tile_done` | - |
 | O2 | **Closed 2026-12-03 (D14):** M >= 1 is supported | - |
-| O3 | **Closed 2026-12-03.** Loop-back timing: no delay buffer (Section 8). Width: ACC_WIDTH (D15). `LOOPBACK_EN` default 1 (D16). Remaining detail for M3: confirm the loop-back timing in simulation when a pair is stalled mid-way | M3 |
+| O3 | **Closed 2026-12-03.** Loop-back timing: no delay buffer (Section 8). Width: ACC_WIDTH (D15). `LOOPBACK_EN` default 1 (D16). Loop-back timing confirmed in simulation at M3 (D27). A stall inside a pair is not allowed | M3 |
 | O4 | **Closed 2026-12-03:** left unchecked on purpose. Legacy is reference only. No hang was seen in VCS and xrun | - |
 | O5 | **Closed 2026-12-03 (D17):** row 0 first | - |
 | O6 | `doc/ref/tetramem_systolic_array_assignment.pdf` is marked "TetraMem Confidential" and is already tracked in git history. Untrack it, remove it from history, or keep it? | publishing |
